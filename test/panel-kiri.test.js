@@ -143,6 +143,40 @@ global.ApexCharts = class { render() {} destroy() {} };
     'X pada panel kecamatan harus kembali ke summary kabupaten');
   tables.closeDistrictDetail();
   assert.equal(pageFilters().cityCode, 'ALL', 'X pada summary kabupaten harus melepas kabupaten');
+  assert.equal(pageFilters().kares, 'yogyakarta', 'melepas kabupaten tidak boleh ikut melepas karesidenan');
+  tables.closeDistrictDetail();
+  assert.equal(pageFilters().kares, 'ALL', 'X pada ringkasan karesidenan harus melepas karesidenan');
+  renders = 0;
+  tables.closeDistrictDetail();
+  assert.equal(renders, 0, 'X pada "Semua Karesidenan" tidak boleh melakukan apa-apa');
+  assert.ok(!kelas.kelurahanDetailPanel.has('translate-x-full') && !kelas.kelurahanDetailPanel.has('hidden'),
+    'X pada "Semua Karesidenan" menyembunyikan panel kiri');
+
+  /* --- 7. panel kiri SELALU tampil: ringkasan karesidenan bila Kab./Kec. kosong --- */
+  Object.assign(pageFilters(), makeFilter());
+  kelas.kelurahanDetailPanel.clear();
+  tables.openKaresSummary('ALL');
+  assert.equal(elements.kelurahanDetailJenis.textContent, 'Karesidenan');
+  assert.equal(elements.kelurahanDetailTitle.textContent, 'Semua Karesidenan');
+  assert.ok(kelas['map-shell'].has('panel-terbuka'), 'panel kiri tidak terbuka tanpa filter');
+  assert.match(elements.kelurahanDetailList.innerHTML, /Total Penjualan Dealer<\/div><div[^>]*>100<\/div>/,
+    'gabungan semua karesidenan = 100 unit');
+  assert.doesNotMatch(elements.kelurahanDetailList.innerHTML, /Kontribusi Penjualan ke Semua Karesidenan/,
+    'gabungan semua karesidenan tidak punya porsi untuk ditampilkan');
+  tables.openKaresSummary('yogyakarta');
+  assert.equal(elements.kelurahanDetailTitle.textContent, 'Karesidenan Yogyakarta');
+  assert.match(elements.kelurahanDetailList.innerHTML, /Kontribusi Penjualan ke Semua Karesidenan/);
+  assert.match(elements.kelurahanDetailList.innerHTML, /title="Persentase kontribusi dealer ke karesidenan"/);
+  assert.doesNotMatch(elements.kelurahanDetailList.innerHTML, /Distribusi Posisi Relatif/);
+  // Kares Banyumas tidak punya dealer di data uji: angkanya harus 0, bukan ikut menghitung Yogyakarta.
+  tables.openKaresSummary('banyumas');
+  assert.match(elements.kelurahanDetailList.innerHTML, /Total Penjualan Dealer<\/div><div[^>]*>0<\/div>/,
+    'ringkasan karesidenan lain ikut menghitung penjualan karesidenan yang salah');
+
+  // renderAll() tidak bisa diimpor tanpa seluruh aplikasi: jaga cabang akhirnya lewat sumber.
+  const appSource = require('node:fs').readFileSync(path.join(__dirname, '../frontend/js/app.js'), 'utf8');
+  assert.match(appSource, /\} else \{\s*openKaresSummary\(fp\.kares\);\s*\}/,
+    'renderAll() harus membuka ringkasan karesidenan bila Kab./Kec. kosong, bukan menyembunyikan panel');
 
   console.log('OK panel-kiri — kontribusi ke karesidenan, satu aturan kategori ring untuk angka dan sorotan, ' +
     'komposisi ring per dealer urut, summary kabupaten bersih, dealer berwarna via data-*, X melepas bertahap');

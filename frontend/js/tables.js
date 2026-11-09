@@ -20,7 +20,7 @@ import { syncFilterBar } from './filter-bar.js';
 import {
   activeRows, applyScope, clearScope, dealerBreakdown, dealerCityOf, focusDealerRing, karesOfCity,
   pageFilters, periodRows, regionCityCodes, scopeValue, setScope, selectDistrictFromMap,
-  rememberNavigation,
+  rememberNavigation, setKares,
 } from './filters.js';
 // hentikanLiveFusion IKUT di-import. Sampai 2026-09-18 tidak — switchTab()
 // memanggilnya tanpa pernah mengimpornya, jadi SETIAP pindah ke halaman non-Fusion
@@ -93,9 +93,11 @@ let hideTimer = null;
 function setPanelHead(kind, title, meta) {
   const panel = $('kelurahanDetailPanel');
   ['blok-kab', 'blok-kec', 'blok-dealer'].forEach((c) => panel.classList.remove(c));
-  panel.classList.add({ city: 'blok-kab', district: 'blok-kec', dealer: 'blok-dealer' }[kind]);
+  panel.classList.add({ kares: 'blok-kab', city: 'blok-kab', district: 'blok-kec', dealer: 'blok-dealer' }[kind]);
   if ($('kelurahanDetailJenis')) {
-    $('kelurahanDetailJenis').textContent = { city: 'Kabupaten', district: 'Kecamatan', dealer: 'Dealer' }[kind];
+    $('kelurahanDetailJenis').textContent = {
+      kares: 'Karesidenan', city: 'Kabupaten', district: 'Kecamatan', dealer: 'Dealer',
+    }[kind];
   }
   $('kelurahanDetailTitle').textContent = title;
   $('kelurahanDetailMeta').textContent = meta || '';
@@ -297,6 +299,63 @@ export function openCitySummary(cityCode) {
     ringStatisticsHtml(rows, { perDealer: true }) +
     sectionHeader('buildings', 'Dealer dan Kontribusi ke Kabupaten', dealerTerdaftar) +
     dealerListHtml(rows, rows, S.dealers.filter((d) => d.cityCode === cityCode).map((d) => d.code), 'kabupaten');
+
+  showPanel();
+  syncFilterBar();
+  renderTopSummary(activeRows());
+  if (releasedDistrict && S.layersReady) refreshMapVisual();
+}
+
+/**
+ * Ringkasan karesidenan: isi panel kiri bila Kabupaten dan Kecamatan sama-sama "Semua" (panel
+ * kiri selalu tampil sejak 2026-11-09). `karesCode` 'ALL' = gabungan semua karesidenan.
+ * Bentuknya sama dengan openCitySummary(), cakupannya satu tingkat di atasnya.
+ */
+export function openKaresSummary(karesCode) {
+  const releasedDistrict = pageFilters().districtCode !== 'ALL';
+  if (releasedDistrict) rememberNavigation();
+  pageFilters().districtCode = 'ALL';
+  const kares = KARESIDENAN[karesCode] ? karesCode : 'ALL';
+  S.panelView = { kind: 'kares', code: kares };
+  S.selectedDistrict = null;
+  if (S.layersReady) S.map.setFilter('kec-terpilih', ['==', ['get', 'kode'], '']);
+
+  const allCities = new Set(Object.values(KARESIDENAN).flatMap((k) => k.cities));
+  const cities = new Set(kares === 'ALL' ? allCities : KARESIDENAN[kares].cities);
+  const dealerIn = (cityCodes) => (code) => cityCodes.has(dealerCityOf(code));
+  const rows = periodRows().filter((r) => dealerIn(cities)(r.dealer));
+  const total = rows.reduce((sum, r) => sum + r.units, 0);
+  const districtCount = new Set(rows.map((r) => r.district)).size;
+  const dealerAda = new Set(rows.map((r) => r.dealer));
+  const registered = S.dealers.filter((d) => cities.has(d.cityCode)).map((d) => d.code);
+
+  // Porsi karesidenan terhadap seluruh karesidenan; "—" untuk gabungan (selalu 100%).
+  const allTotal = periodRows().filter((r) => dealerIn(allCities)(r.dealer))
+    .reduce((sum, r) => sum + r.units, 0);
+  const share = kares !== 'ALL' && allTotal ? (total / allTotal) * 100 : null;
+
+  $('kelurahanDetailSummary').innerHTML = '';
+  $('kelurahanDetailBack').innerHTML = '';
+  setPanelHead('kares', kares === 'ALL' ? 'Semua Karesidenan' : KARESIDENAN[kares].label, '');
+
+  $('kelurahanDetailList').innerHTML =
+    `<div class="grid grid-cols-2 gap-2 pb-3 border-b border-slate-200">` +
+    `<div><div class="text-[10px] uppercase font-bold text-slate-400" ` +
+    'title="Total penjualan seluruh dealer yang terdaftar di karesidenan ini, di mana pun pelanggannya tinggal.">Total Penjualan Dealer</div>' +
+    `<div class="text-lg font-extrabold text-slate-900 mono">${esc(formatNumber(total))}</div></div>` +
+    `<div><div class="text-[10px] uppercase font-bold text-slate-400">Jumlah Kecamatan</div>` +
+    `<div class="text-lg font-extrabold text-slate-900 mono">${esc(formatNumber(districtCount))}</div></div>` +
+    (share === null ? '' :
+      `<div class="col-span-2"><div class="text-[10px] uppercase font-bold text-slate-400" ` +
+      'title="Penjualan dealer karesidenan ini dibagi penjualan dealer seluruh karesidenan pada periode aktif.">' +
+      'Kontribusi Penjualan ke Semua Karesidenan</div>' +
+      `<div class="text-lg font-extrabold text-slate-900 mono">${esc(formatPercent(share))}</div></div>`) +
+    '</div>' +
+    sectionHeader('chart-pie', 'Komposisi Ring Dealer', dealerAda.size) +
+    '<p class="text-[10px] text-slate-400 mb-1">Klik satu baris untuk melihat dealernya.</p>' +
+    ringStatisticsHtml(rows, { perDealer: true }) +
+    sectionHeader('buildings', 'Dealer dan Kontribusi ke Karesidenan', registered.length) +
+    dealerListHtml(rows, rows, registered, 'karesidenan');
 
   showPanel();
   syncFilterBar();
@@ -587,9 +646,10 @@ export function closeDistrictDetail() {
     S.panelView = null;
   } else if (f.cityCode !== 'ALL') {
     setScope('kota', 'ALL', true);
+  } else if (f.kares !== 'ALL') {
+    setKares(null);
   } else {
-    hideDetailPanel();
-    return;
+    return; // sudah ringkasan "Semua Karesidenan": panel kiri selalu tampil, tidak ada yang dilepas
   }
   if (S.layersReady) S.map.setFilter('kec-terpilih', ['==', ['get', 'kode'], '']);
   if (window.renderAll) window.renderAll();

@@ -349,6 +349,17 @@ cuma perluasan ke Sulawesi ke timur.
 
 ## Selesai
 
+### Koreksi: panel kiri selalu tampil, ringkasan karesidenan (2026-11-09)
+
+Update 2026-11-04 menyembunyikan panel kiri tanpa filter Kab./Kec.; pengguna menegaskan itu
+salah. Kini panel selalu ada: tanpa Kab./Kec. = ringkasan karesidenan (`openKaresSummary`,
+tables.js; "Semua Karesidenan" bila Kares juga Semua). X melepas kecamatan -> kabupaten ->
+karesidenan lalu berhenti (panel tidak menutup). Diverifikasi: tes 60/60, 3 mutasi baru
+tertangkap (kares tidak menyaring, X menyembunyikan panel, cabang akhir renderAll), Chrome
+dengan data sungguhan (Semua Karesidenan 19.580 unit/435 kecamatan; Banyumas; X bertahap;
+layar penuh panel 320 px, peta 1564 px), tanpa galat JS. Bagian "hanya Kab./Kec." di entri
+2026-11-04 tidak berlaku lagi. **Belum**: tampilan di VPS sesudah login.
+
 ### Data laptop (NewData) disalin ke VPS (2026-11-05)
 
 Atas persetujuan pengguna. Sebelum ditimpa, kedua database VPS di-dump ke

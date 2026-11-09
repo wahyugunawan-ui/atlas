@@ -36,7 +36,7 @@ import { S } from './state.js';
 import { renderTargets, saveTargetInput } from './targets.js';
 import {
   acceptMapPoint, closeOutletEditor, closeDistrictDetail, hideDetailPanel, jumpToDistrict,
-  openDealerDetail, openCitySummary, toggleDealerCity, jumpFromDealer,
+  openDealerDetail, openCitySummary, openKaresSummary, toggleDealerCity, jumpFromDealer,
   closeNewOutlet, closeMatchNames, confirmMatch, customerPage, dealerChoiceChanged,
   newOutletDealerChanged, openMatchNames, undoMatch,
   openNewOutlet, saveNewOutlet,
@@ -202,17 +202,15 @@ export function renderAll() {
   // membuka ulang panel yang sengaja ditutup pengguna.
   // Sejak 2026-11-04 panel kiri hanya dua jenis dan DITURUNKAN DARI FILTER, jadi selalu
   // cocok dengan bilah filter: Kecamatan terpilih -> panel kecamatan, Kabupaten terpilih ->
-  // summary kabupaten, selain itu tidak ada panel (dealer saja tidak membuka panel; ringnya
-  // terbaca di kartu bawah peta).
+  // summary kabupaten, selain itu ringkasan karesidenan. Panel kiri SELALU tampil sejak
+  // 2026-11-09 (dealer saja tidak mengganti panel; ringnya terbaca di kartu bawah peta).
   const fp = pageFilters();
   if (fp.districtCode !== 'ALL' && S.districtByCode[fp.districtCode]) {
     openDistrictDetail(fp.districtCode);
   } else if (fp.cityCode !== 'ALL') {
     openCitySummary(fp.cityCode);
   } else {
-    S.panelView = null;
-    S.selectedDistrict = null;
-    hideDetailPanel();
+    openKaresSummary(fp.kares);
   }
 
   // Sejak 2026-09-14: peta ikut "Fit" otomatis (auto=true — animasi 900ms yang

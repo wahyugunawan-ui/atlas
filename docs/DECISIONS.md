@@ -4834,3 +4834,20 @@ membuat kecamatan yang disorot tidak cocok dengan angkanya.
 
 **Aksi klik di panel lewat `data-*`** dan satu pendengar terdelegasi (tables.js), bukan
 `onclick` dengan string JS dari data. Lihat temuan keamanan di ROADMAP 2026-11-04.
+
+## [2026-11-09] Panel kiri SELALU tampil; tanpa Kab./Kec. isinya ringkasan karesidenan
+
+**Keputusan.** Membatalkan bagian keputusan 2026-11-04 yang menyembunyikan panel kiri bila
+Kabupaten/Kecamatan kosong. Pengguna menegaskan (dengan gambar referensi asli) panel kiri harus
+muncul terus. `renderAll()` kini: Kecamatan -> panel kecamatan; Kabupaten -> summary kabupaten;
+selain itu -> `openKaresSummary()` (karesidenan terpilih, atau "Semua Karesidenan" bila Kares
+juga Semua). Tombol X melepas pilihan bertahap (kecamatan -> kabupaten -> karesidenan) dan
+tidak pernah menutup panel.
+
+**Kenapa begini.** Panel yang bergantung pada filter tetap tidak bisa menyimpang dari bilah
+filter, tapi "kosong = hilang" membuat peta tanpa konteks angka. Ringkasan karesidenan memakai
+bentuk yang sama dengan summary kabupaten (Total Penjualan Dealer, Jumlah Kecamatan, Komposisi
+Ring yang bisa diklik, daftar dealer berwarna), jadi tidak ada tata letak baru.
+
+**Catatan.** Pilihan dealer/pos saja tidak mengganti panel (tetap ringkasan wilayah aktif).
+Kartu "Kontribusi Penjualan ke Semua Karesidenan" disembunyikan di mode gabungan (selalu 100%).
