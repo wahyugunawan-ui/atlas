@@ -176,6 +176,9 @@
   @keyframes riseIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
   .rise-in { animation: riseIn .4s cubic-bezier(0.16,1,0.3,1) both; }
 
+  /* Baris dealer terpilih di daftar panel kiri (tables.js dealerListHtml). */
+  .dealer-terpilih { background: #fefce8; outline: 2px solid #facc15; outline-offset: -2px;
+    border-radius: 8px; padding-left: 8px; padding-right: 8px; }
   /* Layar penuh pakai posisi tetap, bukan Fullscreen API browser: hasilnya sama tapi
      tanpa banner browser yang muncul di tengah presentasi.
 
@@ -386,6 +389,12 @@
   .pilih-opsi:hover { background: #eef2f8; }
   .pilih-opsi.terpilih { background: rgba(11,47,107,.08); color: var(--astra-navy); }
   .pilih-kosong { padding: 12px 10px; font-size: 12px; color: #94a3b8; }
+
+  /* Kolom Telusur Nomor Mesin tidak punya latar sendiri (transparan) dan mewarisi warna navy;
+     di layar penuh dia duduk di atas peta, jadi teksnya tenggelam. Putih di sana (2026-11-14). */
+  #fs-filter-host #telusur-mesin { color: #fff; caret-color: #fff;
+    border-color: rgba(255,255,255,.55); }
+  #fs-filter-host #telusur-mesin::placeholder { color: rgba(255,255,255,.7); }
 
   /* Periode itu koordinat, bukan nama — jadi dia memakai muka angka, sama seperti
      tiap angka lain di aplikasi ini. Bulan dan tahun dua dropdown terpisah, tapi satu
@@ -599,9 +608,9 @@
          grid-area:map — lihat komentar di blok <style> — inilah "tombol yang
          dipindahkan" ke pojok kotak peta, bukan pojok layar. -->
     <div id="map-top-buttons" class="absolute top-6 left-6 z-20 flex items-center gap-2">
-      <button onclick="toggleFullscreen()" id="btn-penuh" title="Layar penuh (Esc untuk keluar)"
+      <button onclick="toggleFullscreen()" id="btn-penuh" title="Ganti mode tampilan: Dashboard (layar penuh) atau Detail View (Esc untuk ke Detail View)"
               class="map-panel px-3 py-2 text-xs font-bold text-slate-700 flex items-center gap-1.5">
-        <i class="ph-fill ph-arrows-out"></i><span id="label-penuh">Layar penuh</span>
+        <i class="ph-fill ph-arrows-out"></i><span id="label-penuh">Dashboard</span>
       </button>
       <button onclick="fitToScope()" id="btn-fit" title="Perbesar peta pas ke data yang sedang tampil"
               class="map-panel px-3 py-2 text-xs font-bold text-slate-700 flex items-center gap-1.5">
@@ -725,6 +734,8 @@
         <div class="mt-1">
           <label class="toggle-row"><span class="text-xs font-semibold text-slate-600">Titik Dealer</span><span class="switch"><input type="checkbox" id="opt-titik-dealer" checked onchange="redrawMap()"><span class="track"></span></span></label>
           <label class="toggle-row"><span class="text-xs font-semibold text-slate-600">Titik Pos</span><span class="switch"><input type="checkbox" id="opt-titik-pos" checked onchange="redrawMap()"><span class="track"></span></span></label>
+          <label class="toggle-row"><span class="text-xs font-semibold text-slate-600">Titik Berwarna</span><span class="switch"><input type="checkbox" id="opt-titik-berwarna" onchange="setColoredPoints()"><span class="track"></span></span></label>
+          <p class="text-[10px] text-slate-400 leading-snug mt-1 px-0.5">Mati: semua titik penjualan merah. Nyala: warna titik sesuai dealer.</p>
         </div>
       </details>
 
@@ -735,7 +746,7 @@
       <details class="mt-2 pt-2 border-t border-slate-200" open>
         <summary class="text-[10px] font-bold text-slate-400 uppercase mb-1 cursor-pointer select-none">Titik Tiga Sumber</summary>
         <div class="mt-1">
-          <label class="toggle-row"><span class="text-xs font-semibold text-slate-600"><span class="inline-block w-2 h-2 rounded-full align-middle mr-1.5" style="background:#0b2f6b"></span>Titik KTP</span><span class="switch"><input type="checkbox" id="opt-titik-ktp" checked onchange="toggleFusionPoints()"><span class="track"></span></span></label>
+          <label class="toggle-row"><span class="text-xs font-semibold text-slate-600"><span class="inline-block w-2 h-2 rounded-full align-middle mr-1.5" style="background:#dc2626"></span>Titik KTP</span><span class="switch"><input type="checkbox" id="opt-titik-ktp" checked onchange="toggleFusionPoints()"><span class="track"></span></span></label>
           <!-- Swatch kotak, BUKAN lingkaran seperti Titik KTP/Pengiriman: mengikuti
                bentuk sungguhan titik Servis di peta (ikonKotak(), fusion-points.js —
                permintaan tim, spesifikasi FUSION.md 3.1). Legenda yang bentuknya beda

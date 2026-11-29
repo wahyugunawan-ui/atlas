@@ -53,6 +53,16 @@ Istilah wilayah memakai terjemahan resmi BPS supaya konsisten:
 
 ## Sedang dikerjakan
 
+**Pemeriksaan akses ATLAS dan Tailscale (2026-11-13) — selesai.** Tailscale
+tersambung dan Funnel aktif di `https://piq.taild9c7d6.ts.net`, mengarah ke
+`127.0.0.1:3100` sesuai konfigurasi laptop. ATLAS dan PostgreSQL port 5433
+ternyata sudah berjalan; tidak ada proses aplikasi tambahan yang dibuat.
+Halaman login lokal dan publik menjawab HTTP 200, halaman utama publik
+mengalihkan ke login (302), dan query `SELECT 1` database aplikasi berhasil.
+Percobaan menjalankan PostgreSQL lagi ditolak karena log sedang dipakai;
+proses database yang sudah berjalan tetap berfungsi. Tidak ada perubahan kode,
+konfigurasi, maupun data aplikasi; revisi panel di bawah tetap ditunda.
+
 **Revisi panel dihentikan atas permintaan pengguna (2026-11-04).** Perubahan
 tersimpan lokal, belum di-commit/push. Sudah diterapkan: panel kecamatan tanpa kode,
 judul kontribusi ke kabupaten, tren kontribusi %, Total Dealer + Detail ring;
@@ -348,6 +358,49 @@ cuma perluasan ke Sulawesi ke timur.
 ---
 
 ## Selesai
+
+### Revisi minor 1–5: Dashboard bawaan, Titik Berwarna, kategori Lokasi, sorot dealer, teks pencarian (2026-11-14)
+
+1. Layar penuh jadi tampilan bawaan, bernama **Dashboard**; tampilan lama **Detail View**
+   (`toggleFullscreen(true)` saat peta load, `app.js`; label di `map.js`/`index.html`).
+2. Saklar **Titik Berwarna** di Set Tampilan Peta, mati bawaan: titik penjualan (lapisan
+   `ktp-titik`) seragam merah; nyala = warna per dealer (`setColoredPoints()`, `map.js`).
+3. Kategori **Lokasi** (kecamatan tempat dealer berada, `dealers.district_code`) di ringkasan
+   jangkauan, MENANG atas Ring 1/2/3 sehingga data ring ganda tidak terhitung dua kali.
+   Enam sel berjumlah 100,0%. Klik baris Lokasi menyorot kecamatan itu di peta.
+4. Baris dealer terpilih (atau dealer induk dari pos terpilih) di daftar panel kiri
+   berlatar kuning muda + outline kuning (`.dealer-terpilih`).
+5. Teks kolom Telusur Nomor Mesin putih di layar penuh.
+
+Tes: `sales-stats` dan `panel-kiri` diperbarui; mutasi (matikan aturan Lokasi) merahkan
+`sales-stats`. 60/60 berkas tes lolos.
+
+6. Kartu legenda "Jumlah Unit per Kecamatan" disembunyikan selama Kec. dipilih (`renderLegend`, `render.js`).
+
+### Mayor: pelanggan/penjualan tersambung ke ID pos via `POS Code` (2026-11-14)
+
+Importer KTP (`source-import.js`) membaca kolom `POS Code` (opsional). Kode yang cocok pos
+fisik di master dicatat ke pos itu; kosong/asing tetap ke proxy dealer, dan kode asing
+dilaporkan di pesan hasil (tidak menggagalkan impor). CDB Agustus diimpor ulang ke DB laptop
+(backup: `C:stra-dataackup\sebelum-poscode-2026-11-14\`): **2.994 unit / 2.463 baris
+kini di pos fisik**, 16.586 unit masih di proxy dealer.
+
+**DUMMY, bukan data:** pos tanpa angka nyata menampilkan angka contoh berlabel "dummy"
+(`dummyPosShares()`, `sales-stats.js`): bobot semu tetap per kode pos, jumlah = sisa yang
+belum terpetakan. Hanya tampilan, tidak disimpan. Muncul di kontribusi pos ke dealer,
+chip pos, kontribusi per pos, dan Total Penjualan Pos. HAPUS/abaikan begitu CDB lengkap.
+
+Tes: `source-import-sales` (+ uji mutasi), `panel-kiri` (legenda, dummy). 60/60 lolos
+(sekali galat pembersihan DB uji "permission denied to terminate process", hilang saat diulang).
+
+**Belum / catatan:**
+- Tampilan di browser belum dilihat (perlu login). Teks putih Telusur perlu dicek di basemap terang.
+- Tiga POS Code asing di CDB Agustus: `PPO/POS/11963/050324/001` (68 baris), `1302000002` (9),
+  `526000003` (1) — jatuh ke dealer; perlu didaftarkan di Master Pos atau diperbaiki di sumber.
+- `customer_ktp` belum menyimpan `POS Code` per baris (hanya `sales` yang per pos).
+- Kembali dari halaman Fusion tidak otomatis ke Dashboard.
+- Server dijalankan lepas dari sesi (node, PID bisa dilihat di Task Manager); Funnel Tailscale
+  publik `piq.taild9c7d6.ts.net` MENYALA ke port 3100 — matikan dengan `opskses-luar-mati.bat`.
 
 ### Koreksi: panel kiri selalu tampil, ringkasan karesidenan (2026-11-09)
 

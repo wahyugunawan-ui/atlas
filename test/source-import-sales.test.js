@@ -167,9 +167,42 @@ async function main() {
     assert.deepStrictEqual(await salesRows(db), sales,
       'impor bulan lain yang gagal ikut merusak bulan yang sudah tersimpan');
 
+    // --- 5. POS CODE (2026-11-14): pos fisik dikenal -> dicatat ke pos itu ------
+    //
+    // 7348 dijadikan baris proxy dealer; POS-A pos fisiknya. Baris dengan POS Code POS-A
+    // masuk ke POS-A, yang kosong atau kode asing (ZZZ) tetap ke proxy 7348 — dan kode
+    // asing dilaporkan di pesan, bukan dibuang atau menggagalkan impor.
+    await store.run(db, `UPDATE outlets SET is_dealer_proxy = true WHERE outlet_code = '7348'`);
+    await store.run(db,
+      `INSERT INTO outlets (outlet_code, outlet_name, dealer_code, dealer_name)
+       VALUES ('POS-A', 'Pos A', 'DEALERUJI', 'Dealer Uji')`);
+    const fileKode = path.join(dir, 'ktp-poscode.csv');
+    const b = (mesin, kel, pos) => [mesin, 'R' + mesin, 'Budi', 'Jl. X', kel, 'Mlati', '3404',
+      '7348', '2026-10-01', pos].join(',');
+    fs.writeFileSync(fileKode, [HEADER + ',POS Code',
+      b('P1', 'Sinduadi', 'POS-A'), b('P2', 'Sinduadi', 'POS-A'),
+      b('P3', 'Sinduadi', ''), b('P4', 'Sendangadi', 'ZZZ')].join('\n'));
+    const hasilPos = await runSourceImport({
+      source: 'ktp', file: fileKode, period: '2026-10', fileName: 'p.csv', config,
+    });
+    const jualPos = await store.all(db,
+      `SELECT village_code AS desa, outlet_code AS pos, quantity AS n
+       FROM sales WHERE period = '2026-10' ORDER BY village_code, outlet_code`);
+    assert.deepStrictEqual(jualPos, [
+      { desa: '34.04.06.2003', pos: '7348', n: 1 },
+      { desa: '34.04.06.2003', pos: 'POS-A', n: 2 },
+      { desa: '34.04.06.2004', pos: '7348', n: 1 },
+    ], 'POS Code yang dikenal harus mengarahkan penjualan ke pos fisik; kosong/asing ke dealer');
+    const auditPos = await store.one(db,
+      `SELECT message FROM imports WHERE period = '2026-10' AND source = 'ktp' ORDER BY id DESC LIMIT 1`);
+    assert.ok(/2 baris tercatat per pos fisik/.test(auditPos.message) && /ZZZ \(1\)/.test(auditPos.message),
+      'pesan harus menyebut jumlah baris per pos dan kode pos tak dikenal; yang tercatat: ' +
+      auditPos.message);
+    assert.ok(hasilPos.salesRows === 3);
+
     console.log('OK source-import-sales — agregat per (kelurahan, pos) benar, idempoten, ' +
       'baris tanpa kelurahan dilaporkan bukan dibuang, dan pos tak terdaftar ditolak ' +
-      'sebelum satu baris pun tersimpan');
+      'sebelum satu baris pun tersimpan, dan POS Code mengarahkan penjualan ke pos fisik');
   } finally {
     await closeTestDb(config);
   }

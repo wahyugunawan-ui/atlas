@@ -200,16 +200,32 @@ async function runSourceImport(options) {
     // Polanya meniru fusion-store.js, yang sudah lebih dulu menulis rollup non-PII ke
     // database utama dari perhitungan yang berjalan atas data PII.
     let barisJual = [];
+    const ringkasPos = { barisPos: 0, asing: new Map() };
     if (options.source === 'ktp') {
+      // POS CODE (2026-11-14): baris yang membawa kode pos fisik DIKENAL master dicatat ke pos
+      // itu; sisanya tetap ke baris proxy dealer (kolom Kode Dealer), seperti sebelumnya.
+      // Kode pos yang tidak dikenal TIDAK dibuang dan tidak menggagalkan impor: barisnya jatuh
+      // ke dealer dan kodenya dilaporkan di pesan hasil.
+      const kodePos = [...new Set(rows.map((r) => r.posCode).filter(Boolean))];
+      const posNyata = new Set(kodePos.length ? (await store.all(db,
+        'SELECT outlet_code AS kode FROM outlets WHERE outlet_code = ANY(?) AND NOT is_dealer_proxy',
+        [kodePos])).map((o) => o.kode) : []);
+      const posAsing = new Map();
+      let barisPos = 0;
       const per = new Map();
       rows.forEach((r) => {
         // Baris tanpa kelurahan TIDAK bisa masuk `sales` (kolomnya NOT NULL). Itu
         // bukan alasan membuangnya diam-diam: jumlahnya sudah ikut terhitung di
         // `hitung.unmatched` dan dilaporkan balik ke layar bersama namanya.
         if (!r.villageCode || !r.dealerCode) return;
-        const kunci = r.villageCode + PEMISAH + r.dealerCode;
+        const pos = r.posCode && posNyata.has(r.posCode) ? r.posCode : r.dealerCode;
+        if (pos !== r.dealerCode) barisPos++;
+        else if (r.posCode) posAsing.set(r.posCode, (posAsing.get(r.posCode) || 0) + 1);
+        const kunci = r.villageCode + PEMISAH + pos;
         per.set(kunci, (per.get(kunci) || 0) + 1);
       });
+      ringkasPos.barisPos = barisPos;
+      ringkasPos.asing = posAsing;
       barisJual = [...per].map(([kunci, n]) => {
         const [desa, pos] = kunci.split(PEMISAH);
         return [options.period, desa, pos, n];
@@ -293,8 +309,15 @@ async function runSourceImport(options) {
     const jual = options.source === 'ktp'
       ? `, ${barisJual.length} baris penjualan (kelurahan x pos) diperbarui`
       : '';
+    const infoPos = options.source === 'ktp'
+      ? `, ${ringkasPos.barisPos} baris tercatat per pos fisik` +
+        (ringkasPos.asing.size
+          ? `, ${ringkasPos.asing.size} kode pos tak dikenal (jatuh ke dealer): ` +
+            [...ringkasPos.asing].slice(0, 10).map(([k, n]) => `${k} (${n})`).join(', ')
+          : '')
+      : '';
     const pesan = `${terpakai} baris bertitik, ${hitung.unmatched} nama belum cocok, ` +
-      `${hitung.duplicate} nomor mesin ganda, ${hitung.no_engine} tanpa nomor mesin${jual}`;
+      `${hitung.duplicate} nomor mesin ganda, ${hitung.no_engine} tanpa nomor mesin${jual}${infoPos}`;
 
     await store.run(db, `
       UPDATE imports SET finished_at = ?, rows_read = ?, rows_used = ?,

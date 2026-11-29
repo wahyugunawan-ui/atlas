@@ -11,7 +11,7 @@ import {
 import { fetchDistrictCustomers, fetchTitikPeta } from './api.js';
 import {
   activeRows, focusDealerSet, fusionFilterPeta, hasScopeFilter, pageFilters, scopeValue,
-  mapViewDistricts, rememberNavigation,
+  mapViewDistricts, rememberNavigation, dealerDistrictOf,
 } from './filters.js';
 import { circle, EMPTY_COLLECTION } from './geo.js';
 import {
@@ -262,7 +262,7 @@ export function addLayers() {
     layout: { visibility: 'none' },
     paint: {
       'circle-radius': ['interpolate', ['linear'], ['zoom'], 7, 1.4, 11, 2.6, 14, 4.5],
-      'circle-color': ['get', 'warna'],
+      'circle-color': titikWarna(),
       'circle-opacity': 0.8,
     },
   });
@@ -459,6 +459,19 @@ export function hapusTelusurDiPeta() {
 
 /** Benih berbeda per jenis, supaya titik KTP dan Servis tidak saling menimpa persis. */
 const BENIH_TITIK = { ktp: 991, servis: 20260917, kirim: 4242 };
+
+/** Warna titik penjualan bila "Titik Berwarna" mati: semuanya merah. */
+const TITIK_POLOS = '#dc2626';
+const titikWarna = () => (S.coloredPoints ? ['get', 'warna'] : TITIK_POLOS);
+
+/** Saklar "Titik Berwarna" di Opsi Peta (mati bawaan). Nyala = warna per dealer. */
+export function setColoredPoints() {
+  const kotak = $('opt-titik-berwarna');
+  S.coloredPoints = kotak ? kotak.checked : false;
+  if (S.map && S.map.getLayer('ktp-titik')) {
+    S.map.setPaintProperty('ktp-titik', 'circle-color', titikWarna());
+  }
+}
 
 const LAYER_TITIK = { ktp: 'ktp-titik', servis: 'servis-titik', kirim: 'kirim-titik' };
 
@@ -1053,7 +1066,8 @@ export function paintGroupView() {
   if (mode === 'dealer-ring' && scopeValue('dealer') !== 'ALL') {
     const dealer = S.dealerByCode[scopeValue('dealer')] || {};
     if (value === 'lokasi') {
-      const kode = districtAt(dealer.lat, dealer.lng);
+      // Kecamatan terdaftar dealer (sama dengan angka Lokasi di panel); koordinat cuma cadangan.
+      const kode = dealerDistrictOf(scopeValue('dealer')) || districtAt(dealer.lat, dealer.lng);
       kodeCocok = kode ? [kode] : [];
       warna = LOKASI_WARNA;
     } else if (typeof value === 'number') {
@@ -1501,7 +1515,9 @@ export function toggleFullscreen(force) {
   moveExitButton();
   moveFilterBar();
   $('map-shell').classList.toggle('penuh', S.fullscreen);
-  $('label-penuh').textContent = S.fullscreen ? 'Keluar' : 'Layar penuh';
+  // Dua mode tampilan Sales Analytics (2026-11-14): layar penuh = "Dashboard" (bawaan);
+  // tombolnya menawarkan mode SEBERANGNYA, jadi di Dashboard tertulis "Detail View".
+  $('label-penuh').textContent = S.fullscreen ? 'Detail View' : 'Dashboard';
   $('btn-penuh').querySelector('i').className =
     S.fullscreen ? 'ph-fill ph-arrows-in' : 'ph-fill ph-arrows-out';
   document.body.style.overflow = S.fullscreen ? 'hidden' : '';

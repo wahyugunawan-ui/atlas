@@ -36,7 +36,7 @@ import { selectOutlet } from './outlets.js';
 import { dealerCardHtml, dealerWideRows, renderTopSummary, ringStatisticsHtml } from './render.js';
 import { fitToScope, kembalikanPeta, pinjamPetaKeFusion, refreshMapVisual } from './map.js';
 import {
-  contributionPercent, contributionsForRows, groupByCity, posContributionInDealer,
+  contributionPercent, contributionsForRows, dummyPosShares, groupByCity, posContributionInDealer,
   relativePosition, districtContributionTrend, dealerSalesBreakdown, cityContributionToRegion,
 } from './sales-stats.js';
 import { S } from './state.js';
@@ -225,21 +225,24 @@ function kontribusiPerPosHtml(dealerCode, rows) {
   if (!posDealer.length) {
     return judul + '<p class="text-xs text-slate-400 text-center py-3">Dealer ini belum punya pos.</p>';
   }
-  if (!share.attributed) {
-    return judul + '<p class="text-xs text-slate-400 py-2 px-1">Kontribusi per pos belum tersedia: ' +
-      'penjualan dealer ini belum dicatat per pos, jadi persentasenya tidak bisa dihitung.</p>';
-  }
+  // Pos tanpa angka nyata diisi DUMMY berlabel (dummyPosShares): CDB belum memuat POS Code lengkap.
+  const dummy = dummyPosShares(share, posDealer.map((o) => o.code));
   const baris = posDealer
-    .map((o) => ({ o, pct: share.perOutlet.get(o.code) || 0 }))
+    .map((o) => ({ o, pct: dummy.has(o.code) ? dummy.get(o.code).pct : (share.perOutlet.get(o.code) || 0),
+      dummy: dummy.has(o.code) }))
     .sort((a, b) => b.pct - a.pct)
-    .map(({ o, pct }) => `<div class="flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-slate-50 cursor-pointer" ` +
+    .map(({ o, pct, dummy: d }) => `<div class="flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-slate-50 cursor-pointer" ` +
       `onclick="applyScope('pos','${esc(o.code)}')">` +
       `<span class="flex-1 text-xs text-slate-700 truncate">${esc(o.name)}</span>` +
+      (d ? '<span class="text-[9px] font-bold text-amber-600 border border-amber-300 rounded px-1" ' +
+        'title="Angka contoh: CDB belum memuat POS Code lengkap">DUMMY</span>' : '') +
       `<span class="text-xs font-bold mono text-slate-800">${esc(pct.toFixed(1))}%</span></div>`)
     .join('');
   const sisa = share.dealerTotal ? (share.unattributed / share.dealerTotal) * 100 : 0;
+  const sisaDummy = dummy.size ? 0 : sisa;
   return judul + baris +
-    `<div class="px-2 pt-1 text-[11px] text-slate-400">Belum terpetakan ke pos: ${esc(sisa.toFixed(1))}%</div>`;
+    `<div class="px-2 pt-1 text-[11px] text-slate-400">Belum terpetakan ke pos: ${esc(sisaDummy.toFixed(1))}%` +
+    (dummy.size ? ' (sisanya dibagi sebagai dummy)' : '') + '</div>';
 }
 
 /**
@@ -374,10 +377,15 @@ function dealerListHtml(rows, ringRows = rows, includeCodes = [], basis = 'kecam
   includeCodes.forEach((code) => {
     if (!list.some((item) => item.code === code)) list.push({ code, units: 0, contribution: 0 });
   });
+  // Dealer yang sedang dipilih (langsung, atau dealer induk dari pos terpilih) disorot kuning
+  // muda di daftar (2026-11-14). Aturan yang sama dengan marker dealer di outlets.js.
+  const pos = scopeValue('pos');
+  const terpilih = pos !== 'ALL' ? (S.outletByCode[pos] || {}).dealerCode : scopeValue('dealer');
   return list.length ? list.map((item) => {
     const dealerRows = ringRows.filter((r) => r.dealer === item.code);
     const warna = dealerColor(S.registry, item.code);
-    return '<div class="dealer-baris border-b border-slate-100 py-2.5">' +
+    const sorot = terpilih && terpilih !== 'ALL' && terpilih === item.code;
+    return `<div class="dealer-baris${sorot ? ' dealer-terpilih' : ''} border-b border-slate-100 py-2.5">` +
       '<div class="flex items-start justify-between gap-2">' +
       `<button type="button" data-aksi="dealer" data-dealer="${esc(item.code)}" title="Pilih dealer ini" ` +
       'class="dealer-nama text-left text-[13px] font-extrabold leading-snug underline-offset-2 hover:underline" ' +

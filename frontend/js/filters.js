@@ -95,6 +95,7 @@ export function selectDistrictFromMap(code) {
 export function dealerRegionInfo(code) {
   return {
     cityCode: dealerCityOf(code),
+    homeDistrict: dealerDistrictOf(code) || null,   // kategori Lokasi
     cityOfDistrict: (district) => (S.districtByCode[district] || {}).cityCode || null,
     // Kecamatan dealer sendiri selalu ikut, walau server belum punya poligonnya.
     tolerated: new Set([...(S.dealerBorder[code] || []), dealerDistrictOf(code)].filter(Boolean)),
@@ -113,12 +114,12 @@ export function periodRows(page) {
 }
 
 /**
- * Klik baris Detail ring (Ring 1/2/3, Others, Pelanggaran Wilayah): pilih dealer itu dan
+ * Klik baris Detail ring (Lokasi, Ring 1/2/3, Others, Pelanggaran Wilayah): pilih dealer itu dan
  * sorot kecamatan kategori tersebut di peta. Kategori lain dari luar daftar diabaikan.
  */
 export function focusDealerRing(dealerCode, category) {
   const value = ['1', '2', '3'].includes(String(category)) ? Number(category) : category;
-  if (![1, 2, 3, 'others', 'violation'].includes(value) || !S.dealerByCode[dealerCode]) return;
+  if (![1, 2, 3, 'lokasi', 'others', 'violation'].includes(value) || !S.dealerByCode[dealerCode]) return;
   setScope('dealer', dealerCode, true);
   S.ringView = { mode: 'dealer-ring', value };
   if (window.syncGroupControls) window.syncGroupControls();
@@ -136,7 +137,7 @@ export function mapViewDistricts() {
   }
   // Others / Pelanggaran Wilayah (klik baris Detail ring): kecamatan berpenjualan yang jatuh
   // ke kategori itu bagi dealer terpilih — aturan yang sama dengan persentasenya.
-  if (mode === 'dealer-ring' && f.dealerCode !== 'ALL' && (value === 'others' || value === 'violation')) {
+  if (mode === 'dealer-ring' && f.dealerCode !== 'ALL' && (value === 'lokasi' || value === 'others' || value === 'violation')) {
     codes = districtsInRingCategory(Object.keys(S.districtByCode), value,
       S.dealerRings[f.dealerCode] || {}, dealerRegionInfo(f.dealerCode));
   }

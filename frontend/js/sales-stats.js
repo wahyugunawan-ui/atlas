@@ -241,13 +241,16 @@ export function balancedPercents(values, decimals = 1) {
  *   percentOthers, percentViolation, kotaTakDikenal: boolean}}
  */
 /**
- * Kategori satu kecamatan bagi satu dealer: 1 | 2 | 3 | 'others' | 'violation'. SATU-SATUNYA
+ * Kategori satu kecamatan bagi satu dealer: 'lokasi' | 1 | 2 | 3 | 'others' | 'violation'. SATU-SATUNYA
  * tempat aturan kategori ditulis; dealerRingSplit() (persentase) dan
  * districtsInRingCategory() (sorotan peta) sama-sama memakainya, jadi angka di panel dan
  * kecamatan yang disorot tidak bisa berbeda.
  */
 export function ringCategoryOf(district, ringMap, dealer) {
   const info = dealer || {};
+  // Lokasi (2026-11-14): kecamatan tempat dealer berada MENANG atas ring. Data ring yang
+  // juga mencantumkan kecamatan ini ("double data") tidak menghitungnya dua kali.
+  if (district && info.homeDistrict && district === info.homeDistrict) return 'lokasi';
   const ring = district && ringMap ? ringMap[district] : undefined;
   if (ring === 1 || ring === 2 || ring === 3) return ring;
   const diKotaDealer = info.cityCode && info.cityOfDistrict
@@ -269,7 +272,7 @@ export function districtsInRingCategory(districts, category, ringMap, dealer) {
  * @return {{1: Array, 2: Array, 3: Array, others: Array, violation: Array}}
  */
 export function dealersByRingCategory(rowsByDealer, dealerInfo) {
-  const out = { 1: [], 2: [], 3: [], others: [], violation: [] };
+  const out = { lokasi: [], 1: [], 2: [], 3: [], others: [], violation: [] };
   rowsByDealer.forEach((rows, code) => {
     const { ringMap, info } = dealerInfo(code);
     const split = dealerRingSplit(rows, ringMap, info);
@@ -336,7 +339,7 @@ export function dealerSalesBreakdown(rows) {
 
 export function dealerRingSplit(rows, ringMap, dealer) {
   const info = dealer || {};
-  const units = { 1: 0, 2: 0, 3: 0, others: 0, violation: 0 };
+  const units = { lokasi: 0, 1: 0, 2: 0, 3: 0, others: 0, violation: 0 };
   let total = 0;
   (rows || []).forEach((row) => {
     total += row.units;
@@ -346,6 +349,7 @@ export function dealerRingSplit(rows, ringMap, dealer) {
   return {
     total,
     units,
+    percentLokasi: pct(units.lokasi),
     percent1: pct(units[1]),
     percent2: pct(units[2]),
     percent3: pct(units[3]),
@@ -386,26 +390,55 @@ export function posContributionInDealer(rows, isRealOutlet) {
 }
 
 /**
- * Lima sel jangkauan dealer untuk layar: Ring 1, Ring 2, Ring 3, Others, Pelanggaran
+ * DUMMY (2026-11-14, permintaan user): sampai CDB lengkap, sebagian besar penjualan dealer
+ * masih di baris proxy. Pos yang BELUM punya angka nyata dibagi sisanya (yang belum
+ * terpetakan) dengan bobot semu yang tetap per kode pos — angka dummy selalu sama untuk
+ * pos yang sama, dan jumlahnya tepat sisa, jadi total dealer tetap 100%. Pos yang sudah
+ * punya angka nyata tidak pernah ditimpa. HANYA untuk tampilan, tidak pernah disimpan, dan
+ * pemanggil WAJIB memberi label "dummy".
+ *
+ * @param {{dealerTotal, unattributed, perOutlet: Map}} share  hasil posContributionInDealer()
+ * @param {string[]} posCodes  seluruh pos fisik dealer
+ * @return {Map<string, {pct: number, units: number}>}  hanya pos tanpa angka nyata
+ */
+export function dummyPosShares(share, posCodes) {
+  const out = new Map();
+  const tanpaData = (posCodes || []).filter((c) => !share.perOutlet.has(c));
+  if (!tanpaData.length || !(share.unattributed > 0) || !share.dealerTotal) return out;
+  const bobot = (kode) => 1 + ([...String(kode)].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) % 997, 7) % 9);
+  const jumlah = tanpaData.reduce((a, c) => a + bobot(c), 0);
+  tanpaData.forEach((c) => {
+    const bagian = bobot(c) / jumlah;
+    out.set(c, {
+      pct: (share.unattributed / share.dealerTotal) * 100 * bagian,
+      units: Math.round(share.unattributed * bagian),
+    });
+  });
+  return out;
+}
+
+/**
+ * Enam sel jangkauan dealer untuk layar: Lokasi, Ring 1, Ring 2, Ring 3, Others, Pelanggaran
  * Wilayah, dari hasil dealerRingSplit(). Nilainya dibulatkan lewat balancedPercents()
  * supaya jumlah yang TAMPIL tetap 100,0% (bukan 99,9 atau 100,1). Tanpa penjualan sama
- * sekali: "—", bukan lima nol.
+ * sekali: "—", bukan enam nol.
  *
  * @return {Array<{label: string, value: string}>}
  */
 export function ringCells(split) {
   const ada = split.total > 0;
   const nilai = ada ? balancedPercents([
-    split.percent1, split.percent2, split.percent3,
+    split.percentLokasi || 0, split.percent1, split.percent2, split.percent3,
     split.percentOthers, split.percentViolation,
   ]) : [];
   const teks = (i) => (ada ? nilai[i].toFixed(1) + '%' : '—');
   return [
-    { label: 'Ring 1', value: teks(0) },
-    { label: 'Ring 2', value: teks(1) },
-    { label: 'Ring 3', value: teks(2) },
-    { label: 'Others', value: teks(3) },
-    { label: 'Pelanggaran Wilayah', value: teks(4) },
+    { label: 'Lokasi', value: teks(0) },
+    { label: 'Ring 1', value: teks(1) },
+    { label: 'Ring 2', value: teks(2) },
+    { label: 'Ring 3', value: teks(3) },
+    { label: 'Others', value: teks(4) },
+    { label: 'Pelanggaran Wilayah', value: teks(5) },
   ];
 }
 

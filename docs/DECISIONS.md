@@ -4851,3 +4851,28 @@ Ring yang bisa diklik, daftar dealer berwarna), jadi tidak ada tata letak baru.
 
 **Catatan.** Pilihan dealer/pos saja tidak mengganti panel (tetap ringkasan wilayah aktif).
 Kartu "Kontribusi Penjualan ke Semua Karesidenan" disembunyikan di mode gabungan (selalu 100%).
+
+## [2026-11-14] Kategori "Lokasi" menang atas ring; Dashboard (layar penuh) jadi bawaan
+
+**Keputusan.** Ringkasan jangkauan dealer jadi enam kategori saling lepas: Lokasi, Ring 1–3,
+Others, Pelanggaran Wilayah. Lokasi = kecamatan terdaftar dealer (`homeDistrict`), dan MENANG
+atas ring (membalik "ring menang atas semua" 2026-10-11 khusus untuk kecamatan ini): bila ring
+mencantumkan kecamatan dealer sendiri, penjualannya dihitung sekali sebagai Lokasi. Aturannya
+satu tempat, `ringCategoryOf()`, jadi angka panel dan sorotan peta tidak bisa berbeda.
+Layar penuh jadi tampilan bawaan ("Dashboard"); mode lama "Detail View".
+
+**Batas.** Lokasi memakai kecamatan dari kolom Excel dealer; bila kosong, kategori Lokasi nol
+dan sorotan peta jatuh ke koordinat dealer. Titik Berwarna mati bawaan hanya mengubah lapisan
+titik penjualan; marker dealer/pos tetap biru tua.
+
+## [2026-11-14] POS Code CDB menyambung penjualan ke pos fisik; sisanya dummy berlabel
+
+**Keputusan.** Penjualan dari impor KTP dicatat ke pos fisik bila kolom `POS Code` terisi dan
+dikenal master; selain itu tetap ke proxy dealer (keputusan 2026-08-31 tidak dibatalkan).
+Kode pos asing tidak menggagalkan impor, dilaporkan di pesan. Atas permintaan user, pos
+tanpa angka nyata ditampilkan dengan angka dummy berlabel; sumbernya satu fungsi murni, tanpa
+penyimpanan, supaya bisa dibuang utuh begitu datanya lengkap.
+
+**Batas.** Angka dummy bukan data dan tidak boleh dikutip sebagai hasil; ada label "dummy" di
+setiap tempat tampil. `customer_ktp` tidak menyimpan `POS Code`; jumlah pelanggan per pos
+diturunkan dari `sales`.

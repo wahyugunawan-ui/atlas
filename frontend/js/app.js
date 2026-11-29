@@ -19,7 +19,7 @@ import { fillFilterBar, onPeriodChange, resetFilters, syncFilterBar, undoFilters
 import { activeRows, applyScope, pageFilters, scopeValue } from './filters.js';
 import {
   addLayers, fitToScope, redrawMap, refreshMapVisual, setBasemap,
-  setCoverageViewPos, setRingViewDealer, setStatusRelatif, syncGroupControls,
+  setCoverageViewPos, setRingViewDealer, setStatusRelatif, setColoredPoints, syncGroupControls,
   setupMap, toggleFullscreen, toggleFusionPoints, toggleOpsiPeta,
 } from './map.js';
 import {
@@ -76,7 +76,7 @@ const HANDLERS = {
   startRingEdit, startCoverageEdit, startGroupEdit, cancelRingEdit, saveRingEdit, ringEditing,
   coverageEditing, anyGroupEditing,
   openRingChooser, closeRingChooser, assignRing,
-  redrawMap, setBasemap, setRingViewDealer, setCoverageViewPos, setStatusRelatif,
+  redrawMap, setBasemap, setRingViewDealer, setCoverageViewPos, setStatusRelatif, setColoredPoints,
   toggleOpsiPeta, applyScope, toggleFullscreen, fitToScope, toggleFusionPoints,
   // ringkasan
   setTreemapView, selectEntity, closeDealerCard, togglePerformanceSort,
@@ -385,6 +385,8 @@ async function boot() {
     // yang salah sebelum berpindah.
     setBasemap(S.basemap);
     S.layersReady = true;
+    // Dashboard (layar penuh) jadi tampilan bawaan sejak 2026-11-14; Detail View = mode lama.
+    toggleFullscreen(true);
     S.map.fitBounds(bbox(S.geo), { padding: 30, duration: 0 });
     S.map.resize();
     setTreemapView('dealer');

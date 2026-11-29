@@ -260,11 +260,22 @@ async function test() {
     { district: 'KEC-1', units: 1 }, { district: 'KEC-3', units: 1 }, { district: 'KEC-6', units: 1 },
   ], ringA, dealerA));
   assert.deepStrictEqual(sel.map((c) => c.label),
-    ['Ring 1', 'Ring 2', 'Ring 3', 'Others', 'Pelanggaran Wilayah']);
+    ['Lokasi', 'Ring 1', 'Ring 2', 'Ring 3', 'Others', 'Pelanggaran Wilayah']);
   assert.ok(Math.abs(sel.reduce((s, c) => s + parseFloat(c.value), 0) - 100) < 1e-9,
     `angka yang tampil tidak berjumlah 100,0%: ${sel.map((c) => c.value).join(' + ')}`);
   assert.deepStrictEqual(ringCells(dealerRingSplit([], ringA, dealerA)).map((c) => c.value),
-    ['—', '—', '—', '—', '—'], 'tanpa penjualan harus tanda hubung, bukan lima nol');
+    ['—', '—', '—', '—', '—', '—'], 'tanpa penjualan harus tanda hubung, bukan enam nol');
+
+  // Lokasi (2026-11-14): kecamatan tempat dealer berada MENANG atas ring. KEC-1 tercatat
+  // Ring 1 DAN lokasi dealer ("double data"): harus dihitung sekali, sebagai Lokasi.
+  const dealerLokasi = { ...dealerA, homeDistrict: 'KEC-1' };
+  const lok = dealerRingSplit(rowsLima, ringA, dealerLokasi);
+  assert.strictEqual(lok.percentLokasi, 10, 'kecamatan dealer harus Lokasi walau juga ada di ring');
+  assert.strictEqual(lok.percent1, 0, 'kecamatan dealer tidak boleh dihitung ganda sebagai Ring 1');
+  assert.strictEqual(
+    lok.percentLokasi + lok.percent1 + lok.percent2 + lok.percent3 + lok.percentOthers + lok.percentViolation,
+    100, 'enam kategori tidak berjumlah 100%');
+  assert.strictEqual(lima.percentLokasi, 0, 'tanpa homeDistrict tidak ada Lokasi');
 
   /* ------------------------------------------------------------------
      10. posContributionInDealer — penyebutnya SELURUH penjualan dealer

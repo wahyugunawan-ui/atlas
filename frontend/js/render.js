@@ -12,7 +12,7 @@ import {
 export { dealerRegionInfo };
 import {
   contributionsByOutlet, contributionsByDistrict, dealerRingSplit, dealersByRingCategory, groupSplit, POSISI_LABEL,
-  posContributionInDealer, relativePosition, ringCells, contributionPercent,
+  posContributionInDealer, dummyPosShares, relativePosition, ringCells, contributionPercent,
 } from './sales-stats.js';
 import { posisiBadgeHtml } from './tables.js';
 import { S } from './state.js';
@@ -61,6 +61,10 @@ function legendTitle(satuan) {
  */
 export function renderLegend(perDistrict, breaks, satuan) {
   if ($('legend-title')) $('legend-title').textContent = legendTitle(satuan);
+  // Kartu legenda disembunyikan selama Kec. dipilih (2026-11-14, revisi no. 6): cuma satu
+  // kecamatan yang tampil, jadi legenda kelasnya tidak menjelaskan apa-apa.
+  const kartu = $('legend-card');
+  if (kartu) kartu.style.display = pageFilters().districtCode !== 'ALL' ? 'none' : '';
 
   const values = Object.values(perDistrict).filter((v) => v > 0);
   // Baris "No Sales" beserta hitungannya DIBUANG 2026-09-20 (permintaan tim). Kecamatan
@@ -396,7 +400,7 @@ export function dealerWideRows(code) {
 
 
 /** Urutan kategori ring, sama dengan urutan ringCells(). */
-const RING_KATEGORI = [1, 2, 3, 'others', 'violation'];
+const RING_KATEGORI = ['lokasi', 1, 2, 3, 'others', 'violation'];
 
 /**
  * Gabungkan kategori tiap dealer tanpa menerapkan ring dealer lain kepadanya.
@@ -413,7 +417,7 @@ export function ringStatisticsHtml(rows, opsi = {}) {
     if (!grouped.has(row.dealer)) grouped.set(row.dealer, []);
     grouped.get(row.dealer).push(row);
   });
-  const units = { 1: 0, 2: 0, 3: 0, others: 0, violation: 0 };
+  const units = { lokasi: 0, 1: 0, 2: 0, 3: 0, others: 0, violation: 0 };
   let total = 0;
   let unknown = false;
   grouped.forEach((dealerRows, code) => {
@@ -423,7 +427,7 @@ export function ringStatisticsHtml(rows, opsi = {}) {
     Object.keys(units).forEach((key) => { units[key] += split.units[key]; });
   });
   const pct = (key) => contributionPercent(units[key], total) || 0;
-  const split = { total, percent1: pct(1), percent2: pct(2), percent3: pct(3),
+  const split = { total, percentLokasi: pct('lokasi'), percent1: pct(1), percent2: pct(2), percent3: pct(3),
     percentOthers: pct('others'), percentViolation: pct('violation') };
   const perDealer = opsi.perDealer ? dealersByRingCategory(grouped,
     (code) => ({ ringMap: S.dealerRings[code], info: dealerRegionInfo(code) })) : null;
@@ -463,9 +467,23 @@ export function ringStatisticsHtml(rows, opsi = {}) {
 export function posShareText(posCode) {
   const outlet = S.outletByCode[posCode];
   if (!outlet) return 'Belum tersedia';
+  const dummy = dummyForPos(posCode);
+  if (dummy) return dummy.pct.toFixed(1) + '% (dummy)';
   const share = posContributionInDealer(dealerWideRows(outlet.dealerCode), isRealOutlet);
   if (!share.attributed) return 'Belum tersedia';
   return (share.perOutlet.get(posCode) || 0).toFixed(1) + '%';
+}
+
+/**
+ * Angka DUMMY satu pos yang belum punya penjualan nyata (lihat dummyPosShares()), atau null
+ * kalau pos itu punya angka nyata / bukan pos fisik. Selalu ditulis berlabel "dummy".
+ */
+export function dummyForPos(posCode) {
+  const outlet = S.outletByCode[posCode];
+  if (!outlet || !isRealOutlet(posCode)) return null;
+  const share = posContributionInDealer(dealerWideRows(outlet.dealerCode), isRealOutlet);
+  const kode = (S.realOutlets || []).filter((o) => o.dealerCode === outlet.dealerCode).map((o) => o.code);
+  return dummyPosShares(share, kode).get(posCode) || null;
 }
 
 /** true untuk pos fisik, false untuk baris proxy tingkat dealer (outlets.is_dealer_proxy). */
@@ -501,7 +519,8 @@ function dealerScopeSummary(rows) {
   const dealerCode = scopeValue('dealer');
   const cells = dealerScopeBaseCells(rows, dealerCode);
 
-  // Lima kategori jangkauan dealer (sejak 2026-10-11): Ring 1/2/3 (ring menang), Others
+  // Enam kategori jangkauan dealer (Lokasi sejak 2026-11-14, lainnya 2026-10-11): Lokasi
+  // (kecamatan dealer sendiri, menang atas ring), Ring 1/2/3, Others
   // (di luar ring tapi masih di kota dealer atau kecamatan yang ditoleransi), dan
   // Pelanggaran Wilayah. Jumlahnya selalu 100%. "Coverage Gabungan Pos" dihapus.
   const split = dealerRingSplit(rows, S.dealerRings[dealerCode], dealerRegionInfo(dealerCode));
@@ -520,7 +539,8 @@ function posScopeSummary(rows) {
   Object.values(coverageMap).forEach((c) => { if (counts[c] !== undefined) counts[c]++; });
   const split = groupSplit(rows, coverageMap, KEC_TERCOVER_JENIS);
   return summaryGridHtml([
-    { label: 'Total Penjualan Pos', value: formatNumber(total) },
+    { label: 'Total Penjualan Pos', value: dummyForPos(pos) && !total
+      ? formatNumber(dummyForPos(pos).units) + ' (dummy)' : formatNumber(total) },
     { label: 'Kontribusi ke Dealer', value: posShareText(pos) },
     ...Array.from({ length: KEC_TERCOVER_JENIS }, (_, i) => ({
       label: `Kec. Tercover ${i + 1}`,
@@ -840,9 +860,17 @@ export function dealerCardHtml(compact) {
     `<span class="w-2 h-2 rounded-full shrink-0" style="background:${esc(dealerColor(S.registry, (S.outletByCode[oc] || {}).dealerCode))}"></span>` +
     `${esc((S.outletByCode[oc] || {}).name || oc)}` +
     `<span class="n">${esc(formatNumber(perOutlet[oc]))}` +
-    ` · ${esc((share.perOutlet.get(oc) || 0).toFixed(1))}%</span></span>`).join(' ') ||
-    '<span class="text-[11px] text-slate-400">Kontribusi per pos belum tersedia — penjualan ' +
-    'belum dicatat per pos.</span>';
+    ` · ${esc((share.perOutlet.get(oc) || 0).toFixed(1))}%</span></span>`).join(' ');
+  const dummyChips = [...dummyPosShares(share,
+    (S.realOutlets || []).filter((o) => o.dealerCode === code).map((o) => o.code))]
+    .map(([oc, d]) =>
+      `<span class="chip-pos" title="Angka contoh (dummy): CDB belum memuat POS Code lengkap" ` +
+      `onclick="applyScope('pos','${esc(oc)}')">` +
+      `${esc((S.outletByCode[oc] || {}).name || oc)}` +
+      `<span class="n">${esc(formatNumber(d.units))} · ${esc(d.pct.toFixed(1))}% (dummy)</span></span>`)
+    .join(' ');
+  const chipsHtml = (chips + ' ' + dummyChips).trim() ||
+    '<span class="text-[11px] text-slate-400">Dealer ini belum punya pos.</span>';
 
   // Pos: nama pos yang sedang aktif kalau scope pos dipilih, jumlah pos di bawah
   // dealer ini kalau belum.
@@ -925,7 +953,7 @@ export function dealerCardHtml(compact) {
     `<button onclick="closeDealerCard()" class="px-3 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-500 hover:bg-slate-50">Tutup</button>` +
     `</div></div>` +
     `<div class="mt-3">${stats}</div>` +
-    `<div class="flex flex-wrap gap-2 mt-4 pt-4 border-t border-slate-100">${chips}</div>` +
+    `<div class="flex flex-wrap gap-2 mt-4 pt-4 border-t border-slate-100">${chipsHtml}</div>` +
     `</div>`;
 }
 

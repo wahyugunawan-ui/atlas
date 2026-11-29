@@ -12,9 +12,9 @@ const elements = {};
 const kelas = {};
 for (const id of ['map-shell', 'kelurahanDetailPanel', 'kelurahanDetailBack', 'kelurahanDetailTitle',
   'kelurahanDetailMeta', 'kelurahanDetailJenis', 'kelurahanDetailList', 'kelurahanDetailSummary',
-  'ringkas-utama', 'fs-ringkas-utama', 'district-trend-chart']) {
+  'ringkas-utama', 'fs-ringkas-utama', 'district-trend-chart', 'legend-card', 'legend-title', 'legend']) {
   kelas[id] = new Set();
-  elements[id] = { innerHTML: '', textContent: '', classList: {
+  elements[id] = { innerHTML: '', textContent: '', style: {}, classList: {
     add: (...c) => c.forEach((x) => kelas[id].add(x)),
     remove: (...c) => c.forEach((x) => kelas[id].delete(x)),
     toggle() {}, contains: (c) => kelas[id].has(c) } };
@@ -48,14 +48,14 @@ global.ApexCharts = class { render() {} destroy() {} };
 
   /* --- 2. satu aturan kategori untuk persentase dan sorotan peta --- */
   const ringMap = { K1: 1, K2: 2 };
-  const info = { cityCode: '34.04', cityOfDistrict: (k) => ({ K1: '34.04', K2: '34.04', K3: '34.04', K4: '33.01', K5: '33.01' })[k],
+  const info = { homeDistrict: 'K2', cityCode: '34.04', cityOfDistrict: (k) => ({ K1: '34.04', K2: '34.04', K3: '34.04', K4: '33.01', K5: '33.01' })[k],
     tolerated: new Set(['K5']) };
   const rowsDealer = [
     { district: 'K1', units: 5 }, { district: 'K2', units: 4 }, { district: 'K3', units: 3 },
     { district: 'K4', units: 2 }, { district: 'K5', units: 1 },
   ];
   const split = stats.dealerRingSplit(rowsDealer, ringMap, info);
-  for (const kategori of [1, 2, 3, 'others', 'violation']) {
+  for (const kategori of ['lokasi', 1, 2, 3, 'others', 'violation']) {
     const kec = stats.districtsInRingCategory(['K1', 'K2', 'K3', 'K4', 'K5'], kategori, ringMap, info);
     const unit = rowsDealer.filter((r) => kec.has(r.district)).reduce((s, r) => s + r.units, 0);
     assert.equal(unit, split.units[kategori], `kecamatan tersorot kategori ${kategori} tidak cocok dengan persentasenya`);
@@ -172,6 +172,26 @@ global.ApexCharts = class { render() {} destroy() {} };
   tables.openKaresSummary('banyumas');
   assert.match(elements.kelurahanDetailList.innerHTML, /Total Penjualan Dealer<\/div><div[^>]*>0<\/div>/,
     'ringkasan karesidenan lain ikut menghitung penjualan karesidenan yang salah');
+
+  /* --- 6. legenda disembunyikan selama Kec. dipilih (revisi no. 6) --- */
+  const render = await import(url('render.js'));
+  const breaks = [0, 1, 2, 3, 4];
+  pageFilters().districtCode = 'ALL';
+  render.renderLegend({ KA: 5 }, breaks, 'unit');
+  assert.equal(elements['legend-card'].style.display, '', 'legenda harus tampil tanpa Kec. terpilih');
+  pageFilters().districtCode = 'KA';
+  render.renderLegend({ KA: 5 }, breaks, 'unit');
+  assert.equal(elements['legend-card'].style.display, 'none', 'legenda harus tersembunyi saat Kec. dipilih');
+  pageFilters().districtCode = 'ALL';
+
+  /* --- 7. dummy pos: hanya untuk pos tanpa angka nyata, jumlahnya tepat sisa --- */
+  const share = { dealerTotal: 100, unattributed: 80, perOutlet: new Map([['P1', 20]]) };
+  const dummy = stats.dummyPosShares(share, ['P1', 'P2', 'P3']);
+  assert.ok(!dummy.has('P1'), 'pos dengan angka nyata tidak boleh ditimpa dummy');
+  assert.ok(Math.abs([...dummy.values()].reduce((a, d) => a + d.pct, 0) - 80) < 1e-9,
+    'persen dummy harus berjumlah tepat sisa yang belum terpetakan');
+  assert.deepEqual([...stats.dummyPosShares(share, ['P1', 'P2', 'P3'])], [...dummy], 'dummy harus deterministik');
+  assert.equal(stats.dummyPosShares({ ...share, unattributed: 0 }, ['P2']).size, 0, 'tanpa sisa tidak ada dummy');
 
   // renderAll() tidak bisa diimpor tanpa seluruh aplikasi: jaga cabang akhirnya lewat sumber.
   const appSource = require('node:fs').readFileSync(path.join(__dirname, '../frontend/js/app.js'), 'utf8');

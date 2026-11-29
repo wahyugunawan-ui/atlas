@@ -45,6 +45,7 @@ const SPECS = {
       districtText: ['kec'],
       cityCode: ['kodekota'],
       dealerCode: ['kodedealer'],
+      posCode: ['poscode'],   // opsional (2026-11-14): terisi ~16% baris CDB Agustus
       requestDate: ['tglmohon'],
     },
     required: ['engineNo', 'villageText', 'districtText'],

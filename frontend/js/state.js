@@ -159,6 +159,9 @@ export const S = {
   // Saklar "Status Kelompok Relatif" di Opsi Peta (nyala bawaan). Mati = peta diwarnai
   // menurut jumlah unit mutlak. Mode heatmap "Per Nilai Kontribusi" dihapus 2026-10-11.
   statusRelatif: true,
+  // Saklar "Titik Berwarna" di Opsi Peta (2026-11-14). Mati (bawaan) = semua titik penjualan
+  // satu warna merah; nyala = warna per dealer. Lihat setColoredPoints() di map.js.
+  coloredPoints: false,
   // Kecamatan tempat tiap dealer berada beserta yang berbatasan langsung dengannya:
   // {dealerCode: [districtCode, ...]} dari server. Bahan kategori Others vs Pelanggaran Wilayah.
   dealerBorder: {},
