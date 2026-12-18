@@ -4876,3 +4876,55 @@ penyimpanan, supaya bisa dibuang utuh begitu datanya lengkap.
 **Batas.** Angka dummy bukan data dan tidak boleh dikutip sebagai hasil; ada label "dummy" di
 setiap tempat tampil. `customer_ktp` tidak menyimpan `POS Code`; jumlah pelanggan per pos
 diturunkan dari `sales`.
+
+## [2026-12-18] Tabel ring per dealer di modal; Per Pos hanya pos fisik; ring di tooltip per dealer
+
+**Keputusan.**
+
+- **Tabel ring dibuka di modal, bukan di panel.** Tabel Unit dan % per kategori ring (16
+  kolom) dibuka di modal selebar layar. Panel kiri hanya memuat tabel ringkas Dealer | Unit |
+  Contr. dan satu tombol ke modal.
+- **Per Pos hanya pos fisik.** Proxy dealer tidak pernah tampil sebagai pos. Sisa yang tidak
+  bisa ditaruh di pos dilaporkan dalam angka, tidak disembunyikan.
+- **Ring ditampilkan per dealer di tooltip.** Ring milik dealer, bukan milik kecamatan, jadi
+  satu kecamatan bisa Ring 1 bagi dealer A sekaligus Ring 3 bagi dealer B.
+- **Judul ringkasan gabungan satu konstanta.** Judulnya `MAIN_DEALER_NAME` di `config.js`.
+
+**Alasan.**
+
+- **Tabel ring.** Panel kiri lebarnya sekitar 380 px, sedangkan 16 kolom angka di sana
+  memaksa gulir menyamping tanpa kolom nama yang terlihat. Di modal, header dan kolom
+  Kode/Nama dibuat sticky, jadi baris tetap terbaca saat menggulir.
+  - Tampilan Unit / % memotong lebarnya separuh untuk layar kecil.
+  - Unduh CSV menjawab kebutuhan "seperti Excel" tanpa menyalin manual.
+- **Per Pos.** 16.586 dari 19.580 unit tercatat ke proxy dealer, sehingga Per Pos dulu
+  tampil sama dengan Per Dealer.
+- **Tooltip.** Kalimat "6% dalam jangkauan" tidak dipahami user. Kalimatnya sekarang menyebut
+  unit dan radius secara eksplisit.
+
+**Batas.**
+
+- Angka pos dummy tetap bukan data (lihat entri 2026-11-14).
+- Tooltip menampilkan paling banyak 3 dealer.
+- Ringkasan kabupaten masih menampilkan Jumlah Kecamatan, dan panel kecamatan masih memakai
+  daftar dealer lama, karena keduanya tidak diminta.
+
+## [2026-12-18] Strip atas saat dealer dipilih = tabel ring SEMUA dealer, bukan dealer sekabupaten
+
+**Keputusan.** Saat dealer dipilih, strip ringkasan atas menampilkan tabel ring seluruh dealer
+Astra Motor Yogyakarta pada periode aktif. Baris dealer terpilih ditengahkan dan baris lain
+disamarkan. Tabel ini tidak ikut filter dealer, pos, kabupaten, atau kecamatan; Contr. dihitung
+terhadap total semua dealer itu.
+
+**Alasan.** Memilih dealer otomatis mengisi Kabupaten-nya (filter berjenjang). Tabel yang ikut
+filter akan menyusut ke 2–5 dealer sekabupaten, atau ke satu dealer 100%. Akibatnya:
+
+- dealer tidak bisa dibandingkan;
+- tidak ada yang bisa "digulir ke baris dealer lain" seperti yang diminta user.
+
+Daftar tetap yang urut Total Sales juga membuat posisi baris sekaligus menunjukkan peringkat.
+
+**Batas.**
+
+- Panel kecamatan menang atas strip (kartu kecamatan tetap tampil).
+- Bila user ingin tabelnya dibatasi ke karesidenan dealer, cukup ubah `mainDealerRingTable()`.

@@ -8,8 +8,10 @@
 import { dealerColor } from './colors.js';
 import { $, esc, formatNumber, setTooltipJenis, sumBy } from './dom.js';
 import {
-  activeRows, applyScope, clearScope, focusDealerSet, scopeValue, splitByCoverage,
+  activeRows, applyScope, clearScope, dealerRegionInfo, focusDealerSet, pageFilters, scopeValue,
+  splitByCoverage,
 } from './filters.js';
+import { coverageSentence, districtRingLabels, ringCategoryLabel } from './sales-stats.js';
 import { S } from './state.js';
 
 /**
@@ -188,58 +190,89 @@ export function districtTooltipData(districtCode) {
 
   const rows = activeRows();
   const diKecamatan = rows.filter((r) => r.district === districtCode);
-  const diKabupaten = rows.filter((r) => {
-    const d = S.districtByCode[r.district];
-    return d && d.cityCode === district.cityCode;
-  });
-
   const kec = splitByCoverage(diKecamatan);
-  const kab = splitByCoverage(diKabupaten);
-  const kabDistricts = new Set(diKabupaten.map((r) => r.district));
 
+  // Ring dihitung untuk dealer yang sedang jadi fokus filter (satu dealer, atau dealer
+  // terdaftar di Kares/Kota terpilih), atau SEMUA dealer bila tidak ada filter wilayah —
+  // supaya kecamatan tanpa penjualan pun bisa menjawab "ini ring siapa".
+  const fokus = focusDealerSet();
+  const satuDealer = fokus && fokus.size === 1 ? [...fokus][0] : null;
+  const kandidat = fokus ? [...fokus] : S.dealers.map((d) => d.code);
+  const rings = districtRingLabels(districtCode, rows, kandidat,
+    (code) => ({ ringMap: S.dealerRings[code], info: dealerRegionInfo(code) }));
+
+  // Kabupaten (baris "Purbalingga 409 penjualan di 18 kecamatan") DIHAPUS 2026-12-18 atas
+  // permintaan tim: tooltip ini menjawab soal SATU kecamatan.
   return {
     name: district.name,
-    cityName: district.cityName,
     units: diKecamatan.reduce((sum, r) => sum + r.units, 0),
     inside: kec.inside,
     covered: kec.total,
     hasGeom: district.hasGeom !== false,
-    city: {
-      units: diKabupaten.reduce((sum, r) => sum + r.units, 0),
-      inside: kab.inside,
-      covered: kab.total,
-      districts: kabDistricts.size,
-    },
+    rings,
+    singleDealer: satuDealer,
   };
 }
 
+/** Berapa dealer yang ditulis namanya di tooltip sebelum sisanya diringkas "+N dealer lain". */
+const TOOLTIP_RING_MAKS = 3;
+
+/** Isi tooltip kecamatan terakhir; kursor yang bergerak di kecamatan yang sama tidak menghitung ulang. */
+let tooltipCache = { key: null, html: '' };
+/** Naik tiap renderAll() (data atau ring bisa berubah tanpa filternya berubah). */
+let tooltipEpoch = 0;
+
+/** Dipanggil renderAll(): isi tooltip yang tersimpan mungkin sudah basi. */
+export function resetDistrictTooltipCache() {
+  tooltipEpoch += 1;
+}
+
+/** Baris kategori ring di tooltip: "Ring 2 · NAMA DEALER · 30 unit". */
+function ringLinesHtml(d) {
+  if (d.singleDealer && !d.rings.length) {
+    return `<div class="text-[11px] text-slate-300 mt-1">Di luar ring ` +
+      `${esc(S.dealerNames[d.singleDealer] || d.singleDealer)}</div>`;
+  }
+  if (!d.rings.length) {
+    return '<div class="text-[11px] text-slate-400 mt-1">Belum masuk ring dealer mana pun</div>';
+  }
+  const tampil = d.rings.slice(0, TOOLTIP_RING_MAKS);
+  const sisa = d.rings.length - tampil.length;
+  return tampil.map((r) =>
+    '<div class="text-[11px] text-slate-200 mt-1 flex items-baseline gap-1.5">' +
+    `<span class="shrink-0 px-1.5 rounded bg-white/15 font-bold text-white">${esc(ringCategoryLabel(r.category))}</span>` +
+    `<span class="truncate min-w-0">${esc(S.dealerNames[r.code] || r.code)}</span>` +
+    (r.units ? `<span class="shrink-0 mono text-slate-400">${esc(formatNumber(r.units))} unit</span>` : '') +
+    '</div>').join('') +
+    (sisa > 0 ? `<div class="text-[10px] text-slate-400 mt-0.5">+${esc(formatNumber(sisa))} dealer lain</div>` : '');
+}
+
 export function showDistrictTooltip(districtCode, event) {
-  const d = districtTooltipData(districtCode);
   const tip = $('tooltip');
-  if (!d) { tip.classList.remove('show'); return; }
+  // Kunci cache memuat semua yang mengubah isi: kecamatan, filter halaman, radius, dan
+  // epoch yang dinaikkan renderAll() (data/ring baru tanpa filter berubah).
+  const key = [districtCode, JSON.stringify(pageFilters()), S.radiusM, tooltipEpoch].join('|');
+  if (tooltipCache.key !== key) {
+    const d = districtTooltipData(districtCode);
+    if (!d) { tip.classList.remove('show'); tooltipCache = { key: null, html: '' }; return; }
+    const kalimat = coverageSentence(d.inside, d.covered, S.radiusM);
+    tooltipCache = {
+      key,
+      html:
+        `<div class="font-bold text-white">Kec. ${esc(d.name)}</div>` +
+        `<div class="text-[11px] text-slate-200 mt-1"><b>${esc(formatNumber(d.units))}</b> unit terjual</div>` +
+        '<div class="text-[10px] uppercase font-bold text-slate-400 mt-1.5 pt-1.5 border-t border-slate-600">Kategori ring</div>' +
+        ringLinesHtml(d) +
+        (kalimat ? `<div class="text-[11px] text-slate-300 mt-1.5 pt-1.5 border-t border-slate-600 leading-snug">${esc(kalimat)}</div>` : '') +
+        // Kecamatan tanpa batas wilayah disebut apa adanya, bukan ditampilkan 0%. Nol yang
+        // sebenarnya "belum bisa dihitung" adalah cara tercepat membuat orang salah simpul.
+        (d.hasGeom ? '' :
+          `<div class="text-[10px] text-amber-300 mt-1">Belum ada batas wilayah — ` +
+          `jarak ke dealer/pos tidak bisa dihitung.</div>`),
+    };
+  }
   setTooltipJenis(tip, 'ringkasan');   // biru tua bawaan; lihat showDealerTooltip()
-
-  const persen =(inside, covered) =>
-    covered ? `${(inside / covered * 100).toFixed(0)}% dalam jangkauan` : null;
-  const kecPersen = persen(d.inside, d.covered);
-  const kabPersen = persen(d.city.inside, d.city.covered);
-
-  tip.innerHTML =
-    `<div class="font-bold text-white">Kec. ${esc(d.name)}</div>` +
-    `<div class="text-[11px] text-slate-200 mt-1.5">` +
-    `<b>${esc(formatNumber(d.units))}</b> penjualan` +
-    (kecPersen ? ` · ${esc(kecPersen)}` : '') + `</div>` +
-    // Kecamatan tanpa batas wilayah disebut apa adanya, bukan ditampilkan 0%. Nol yang
-    // sebenarnya "belum bisa dihitung" adalah cara tercepat membuat orang salah simpul.
-    (d.hasGeom ? '' :
-      `<div class="text-[10px] text-amber-300 mt-0.5">belum ada batas wilayah — ` +
-      `jangkauannya tidak bisa dihitung</div>`) +
-    `<div class="text-[11px] text-slate-400 mt-1.5 pt-1.5 border-t border-slate-600">` +
-    `${esc(d.cityName || '')}<br>` +
-    `<b class="text-slate-300">${esc(formatNumber(d.city.units))}</b> penjualan di ` +
-    `${esc(formatNumber(d.city.districts))} kecamatan` +
-    (kabPersen ? ` · ${esc(kabPersen)}` : '') + `</div>`;
-
+  tip.innerHTML = tooltipCache.html;
   tip.classList.add('show');
   moveTooltip(event);
 }

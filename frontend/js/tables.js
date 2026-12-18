@@ -10,9 +10,10 @@ import {
 } from './api.js';
 import { dealerColor, percentileBreaks } from './colors.js';
 import {
-  KARESIDENAN, PROVINCE_NAMES, SHOW_ENGINE_NUMBER, SHOW_HOUSE_PHOTO,
+  KARESIDENAN, MAIN_DEALER_NAME, PROVINCE_NAMES, SHOW_ENGINE_NUMBER, SHOW_HOUSE_PHOTO,
   TABLE_ROW_LIMIT,
 } from './config.js';
+import { openRingTable, setRingTableContext } from './ring-table.js';
 import {
   $, displayCityName, esc, formatNumber, formatPercent, monthLabel, sumBy, toast,
 } from './dom.js';
@@ -95,8 +96,10 @@ function setPanelHead(kind, title, meta) {
   ['blok-kab', 'blok-kec', 'blok-dealer'].forEach((c) => panel.classList.remove(c));
   panel.classList.add({ kares: 'blok-kab', city: 'blok-kab', district: 'blok-kec', dealer: 'blok-dealer' }[kind]);
   if ($('kelurahanDetailJenis')) {
+    // Panel karesidenan TANPA label jenis sejak 2026-12-18 (permintaan tim): judulnya
+    // sendiri sudah menyebut wilayahnya ("Astra Motor Yogyakarta" / "Karesidenan X").
     $('kelurahanDetailJenis').textContent = {
-      kares: 'Karesidenan', city: 'Kabupaten', district: 'Kecamatan', dealer: 'Dealer',
+      kares: '', city: 'Kabupaten', district: 'Kecamatan', dealer: 'Dealer',
     }[kind];
   }
   $('kelurahanDetailTitle').textContent = title;
@@ -114,6 +117,7 @@ if (typeof document !== 'undefined' && document.addEventListener) {
     if (!el) return;
     if (el.dataset.aksi === 'dealer') applyScope('dealer', el.dataset.dealer);
     else if (el.dataset.aksi === 'ring') focusDealerRing(el.dataset.dealer, el.dataset.kategori);
+    else if (el.dataset.aksi === 'tabel-ring') openRingTable();
   });
 }
 
@@ -267,8 +271,8 @@ export function openCitySummary(cityCode) {
   const rows = activeRows().filter((r) => dealerCityOf(r.dealer) === cityCode);
   const total = rows.reduce((sum, r) => sum + r.units, 0);
   const districtCount = new Set(rows.map((r) => r.district)).size;
-  const dealerAda = new Set(rows.map((r) => r.dealer));
-  const dealerTerdaftar = S.dealers.filter((d) => d.cityCode === cityCode).length;
+  const terdaftarKota = S.dealers.filter((d) => d.cityCode === cityCode).map((d) => d.code);
+  const dealerTerdaftar = terdaftarKota.length;
 
   // Region = karesidenan (keputusan 2026-11-04). Penyebutnya baris periode aktif TANPA
   // saringan wilayah: filter Kabupaten yang sedang aktif tidak boleh mengecilkannya.
@@ -297,11 +301,11 @@ export function openCitySummary(cityCode) {
     `Kontribusi Penjualan ke ${esc(region ? region.label : 'Region')}</div>` +
     `<div class="text-lg font-extrabold text-slate-900 mono">${esc(formatPercent(keRegion))}</div></div>` +
     '</div>' +
-    sectionHeader('chart-pie', 'Komposisi Ring Dealer', dealerAda.size) +
-    '<p class="text-[10px] text-slate-400 mb-1">Klik satu baris untuk melihat dealernya.</p>' +
-    ringStatisticsHtml(rows, { perDealer: true }) +
+    ringSummaryHtml(rows) +
     sectionHeader('buildings', 'Dealer dan Kontribusi ke Kabupaten', dealerTerdaftar) +
-    dealerListHtml(rows, rows, S.dealers.filter((d) => d.cityCode === cityCode).map((d) => d.code), 'kabupaten');
+    dealerTableHtml(rows, terdaftarKota, 'kabupaten');
+  setRingTableContext({ rows, include: terdaftarKota, basis: 'kabupaten',
+    title: `Detail Ring per Dealer — ${S.cityNames[cityCode] || cityCode}` });
 
   showPanel();
   syncFilterBar();
@@ -328,8 +332,6 @@ export function openKaresSummary(karesCode) {
   const dealerIn = (cityCodes) => (code) => cityCodes.has(dealerCityOf(code));
   const rows = periodRows().filter((r) => dealerIn(cities)(r.dealer));
   const total = rows.reduce((sum, r) => sum + r.units, 0);
-  const districtCount = new Set(rows.map((r) => r.district)).size;
-  const dealerAda = new Set(rows.map((r) => r.dealer));
   const registered = S.dealers.filter((d) => cities.has(d.cityCode)).map((d) => d.code);
 
   // Porsi karesidenan terhadap seluruh karesidenan; "—" untuk gabungan (selalu 100%).
@@ -339,31 +341,83 @@ export function openKaresSummary(karesCode) {
 
   $('kelurahanDetailSummary').innerHTML = '';
   $('kelurahanDetailBack').innerHTML = '';
-  setPanelHead('kares', kares === 'ALL' ? 'Semua Karesidenan' : KARESIDENAN[kares].label, '');
+  // Revisi 2026-12-18: "Semua Karesidenan" -> nama main dealer; label jenis "Karesidenan"
+  // dan "Jumlah Kecamatan" dihapus. Karesidenan terpilih tetap bernama karesidenannya.
+  const judul = kares === 'ALL' ? MAIN_DEALER_NAME : KARESIDENAN[kares].label;
+  setPanelHead('kares', judul, '');
 
   $('kelurahanDetailList').innerHTML =
     `<div class="grid grid-cols-2 gap-2 pb-3 border-b border-slate-200">` +
     `<div><div class="text-[10px] uppercase font-bold text-slate-400" ` +
     'title="Total penjualan seluruh dealer yang terdaftar di karesidenan ini, di mana pun pelanggannya tinggal.">Total Penjualan Dealer</div>' +
     `<div class="text-lg font-extrabold text-slate-900 mono">${esc(formatNumber(total))}</div></div>` +
-    `<div><div class="text-[10px] uppercase font-bold text-slate-400">Jumlah Kecamatan</div>` +
-    `<div class="text-lg font-extrabold text-slate-900 mono">${esc(formatNumber(districtCount))}</div></div>` +
     (share === null ? '' :
-      `<div class="col-span-2"><div class="text-[10px] uppercase font-bold text-slate-400" ` +
+      `<div><div class="text-[10px] uppercase font-bold text-slate-400" ` +
       'title="Penjualan dealer karesidenan ini dibagi penjualan dealer seluruh karesidenan pada periode aktif.">' +
       'Kontribusi Penjualan ke Semua Karesidenan</div>' +
       `<div class="text-lg font-extrabold text-slate-900 mono">${esc(formatPercent(share))}</div></div>`) +
     '</div>' +
-    sectionHeader('chart-pie', 'Komposisi Ring Dealer', dealerAda.size) +
-    '<p class="text-[10px] text-slate-400 mb-1">Klik satu baris untuk melihat dealernya.</p>' +
-    ringStatisticsHtml(rows, { perDealer: true }) +
+    ringSummaryHtml(rows) +
     sectionHeader('buildings', 'Dealer dan Kontribusi ke Karesidenan', registered.length) +
-    dealerListHtml(rows, rows, registered, 'karesidenan');
+    dealerTableHtml(rows, registered, 'karesidenan');
+  setRingTableContext({ rows, include: registered, basis: 'karesidenan', title: `Detail Ring per Dealer — ${judul}` });
 
   showPanel();
   syncFilterBar();
   renderTopSummary(activeRows());
   if (releasedDistrict && S.layersReady) refreshMapVisual();
+}
+
+/**
+ * Komposisi ring wilayah panel (Lokasi, Ring 1–3, Others, Pelanggaran Wilayah) + tombol
+ * Detail yang membuka tabel ring per dealer (ring-table.js).
+ *
+ * Judul seksi "Komposisi Ring Dealer · N" dihapus 2026-12-18 atas permintaan tim; barisnya
+ * tetap, dan tombol Detail menempel di sini ("button detail dari data ring utama") karena
+ * tabelnya memang rincian per dealer dari angka-angka ini.
+ */
+function ringSummaryHtml(rows) {
+  return '<div class="mt-4">' +
+    '<p class="text-[10px] text-slate-400 mb-1">Klik satu baris untuk melihat dealernya.</p>' +
+    ringStatisticsHtml(rows, { perDealer: true }) +
+    '<button type="button" data-aksi="tabel-ring" title="Buka tabel unit dan persen per ring untuk tiap dealer" ' +
+    'class="mt-2 w-full flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 ' +
+    'py-1.5 text-[11px] font-bold text-slate-600 hover:bg-slate-50">' +
+    '<i class="ph ph-table"></i> Detail ring per dealer (tabel)</button></div>';
+}
+
+/**
+ * Dealer dan kontribusinya sebagai TABEL ringkas (revisi 2026-12-18): Dealer | Unit | Contr.
+ * Menggantikan daftar dengan <details> per dealer di ringkasan kabupaten/karesidenan —
+ * rincian ring per dealer pindah ke tabel lengkap di balik tombol Detail, yang lebarnya
+ * tidak muat di panel. Nama tetap tombol berwarna titik dealernya (klik = pilih dealer),
+ * dan dealer terpilih tetap disorot.
+ */
+function dealerTableHtml(rows, includeCodes = [], basis = 'kecamatan') {
+  const list = dealerSalesBreakdown(rows);
+  includeCodes.forEach((code) => {
+    if (!list.some((item) => item.code === code)) list.push({ code, units: 0, contribution: 0 });
+  });
+  if (!list.length) return '<p class="text-xs text-slate-400 py-3">Tidak ada penjualan pada filter ini.</p>';
+  const pos = scopeValue('pos');
+  const terpilih = pos !== 'ALL' ? (S.outletByCode[pos] || {}).dealerCode : scopeValue('dealer');
+  return '<table class="dealer-tabel w-full text-xs">' +
+    '<thead><tr class="text-[10px] uppercase text-slate-400">' +
+    '<th class="text-left font-bold py-1.5">Dealer</th>' +
+    '<th class="text-right font-bold py-1.5 pl-2" title="Total penjualan">Unit</th>' +
+    `<th class="text-right font-bold py-1.5 pl-2" title="Persentase kontribusi dealer ke ${esc(basis)}">Contr.</th>` +
+    '</tr></thead><tbody>' +
+    list.map((item) => {
+      const sorot = terpilih && terpilih !== 'ALL' && terpilih === item.code;
+      return `<tr class="dealer-baris border-t border-slate-100${sorot ? ' dealer-terpilih' : ''}">` +
+        `<td class="py-2 pr-1"><button type="button" data-aksi="dealer" data-dealer="${esc(item.code)}" title="Pilih dealer ini" ` +
+        'class="dealer-nama text-left text-[12px] font-extrabold leading-snug underline-offset-2 hover:underline" ' +
+        `style="color:${esc(dealerColor(S.registry, item.code))}">${esc(S.dealerNames[item.code] || item.code)}</button></td>` +
+        `<td class="py-2 pl-2 text-right mono font-extrabold text-slate-900 whitespace-nowrap" title="Total penjualan">${esc(formatNumber(item.units))}</td>` +
+        `<td class="py-2 pl-2 text-right mono font-bold text-slate-600 whitespace-nowrap" title="Persentase kontribusi dealer ke ${esc(basis)}">` +
+        `${esc(formatPercent(item.contribution))}</td></tr>`;
+    }).join('') +
+    '</tbody></table>';
 }
 
 /**

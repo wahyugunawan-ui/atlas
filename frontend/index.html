@@ -449,6 +449,83 @@
   .chip-pos:hover { background: #e2e8f0; }
   .chip-pos .n { color: #94a3b8; font-family: 'JetBrains Mono', monospace; }
   #fs-kartu .chip-pos { flex-shrink: 0; }
+
+  /* Tabel ringkas "Dealer dan Kontribusi" di panel kiri (tables.js dealerTableHtml, 2026-12-18).
+     Sorotan dealer terpilih dipasang di sel, bukan baris: padding pada <tr> tidak berlaku. */
+  .dealer-tabel tr.dealer-terpilih { outline: 2px solid #facc15; outline-offset: -2px; }
+  .dealer-tabel tr.dealer-terpilih td { background: #fefce8; }
+  .dealer-tabel tr.dealer-terpilih td:first-child { padding-left: 6px; }
+
+  /* Tabel lengkap "Detail Ring per Dealer" (ring-table.js, 2026-12-18). Lebar 16 kolom,
+     jadi kepala dan Grand Total menempel, dan Kode + Nama menempel di kiri waktu digulir
+     menyamping. border-separate (bukan collapse) supaya garis sel ikut menempel. */
+  .rt-tabel { border-collapse: separate; border-spacing: 0; font-size: 12px; min-width: 100%; }
+  .rt-tabel th, .rt-tabel td { padding: 7px 8px; border-bottom: 1px solid #eef2f7; white-space: nowrap; background: #fff; }
+  /* Tinggi kepala DIKUNCI 30 px per baris: baris kedua menempel di top:30px, dan tanpa
+     tinggi tetap dia meleset beberapa piksel menutupi atau memperlihatkan baris di bawahnya. */
+  .rt-tabel thead th { position: sticky; z-index: 2; background: #f1f5f9; color: #475569; font-size: 10.5px;
+    font-weight: 800; text-transform: uppercase; letter-spacing: .02em; cursor: pointer; user-select: none;
+    border-bottom: 1px solid #e2e8f0; text-align: left; height: 30px; box-sizing: border-box;
+    padding-top: 0; padding-bottom: 0; }
+  .rt-tabel thead tr:first-child th { top: 0; }
+  .rt-tabel thead tr.rt-baris2 th { top: 30px; }
+  .rt-tabel thead th.rt-grup { cursor: default; text-align: center; color: #0b2f6b; }
+  .rt-tabel thead th.rt-grup.rt-pct { color: #0d9488; }
+  .rt-tabel thead th:hover:not(.rt-grup) { color: #0f172a; }
+  .rt-tabel .rt-num { text-align: right; font-family: 'JetBrains Mono', monospace; }
+  .rt-tabel thead th.rt-num { text-align: right; }
+  .rt-tabel .rt-awal-grup { border-left: 2px solid #e2e8f0; }
+  .rt-tabel td.rt-pct, .rt-tabel thead tr.rt-baris2 th.rt-pct { background: #f8fffd; }
+  .rt-tabel thead tr.rt-baris2 th.rt-pct { background: #ecfdf9; }
+  /* Kode dealer di data ini turunan nama (ASTRAMOTORCENTERYOGYAKARTA) dan panjang: dipotong
+     elipsis, lengkapnya di title. Lebar DIKUNCI (width + min + max) karena kolom Nama
+     menempel tepat di left:96px — lebar yang ikut melar membuat keduanya bertumpuk. */
+  .rt-tabel .rt-kode { position: sticky; left: 0; z-index: 1; width: 96px; min-width: 96px; max-width: 96px;
+    box-sizing: border-box; color: #64748b; overflow: hidden; text-overflow: ellipsis; }
+  .rt-tabel .rt-nama { position: sticky; left: 96px; z-index: 1; min-width: 210px; max-width: 210px;
+    border-right: 2px solid #e2e8f0; white-space: normal; }
+  .rt-tabel thead .rt-kode, .rt-tabel thead .rt-nama { z-index: 3; }
+  .rt-tabel td.rt-nama button { font-weight: 800; text-align: left; line-height: 1.25; }
+  .rt-tabel td.rt-nama button:hover { text-decoration: underline; }
+  .rt-tabel td.rt-total { font-weight: 800; color: #0f172a; }
+  .rt-tabel td.rt-nol { color: #cbd5e1; }
+  .rt-tabel td.rt-klik { cursor: pointer; color: #1e293b; }
+  .rt-tabel td.rt-klik:hover { background: #e0e7ff; color: #0b2f6b; }
+  .rt-tabel td.rt-pelwil { color: #dc2626; font-weight: 700; }
+  .rt-tabel tbody tr:hover td { background: #f8fafc; }
+  .rt-tabel tbody tr:hover td.rt-klik:hover { background: #e0e7ff; }
+  .rt-tabel tfoot td { position: sticky; bottom: 0; z-index: 2; font-weight: 800; border-bottom: 0; }
+  /* Selektor ganda: aturan sel unit/persen/kode di atas lebih spesifik dari `tfoot td`. */
+  .rt-tabel tfoot td, .rt-tabel tfoot td.rt-pct, .rt-tabel tfoot td.rt-unit,
+  .rt-tabel tfoot td.rt-kode, .rt-tabel tfoot td.rt-nama { background: #0b2f6b; color: #fff; }
+  .rt-tabel tfoot td.rt-kode, .rt-tabel tfoot td.rt-nama { z-index: 3; }
+  .rt-tabel .rt-kosong { text-align: center; color: #94a3b8; padding: 28px; }
+  .rt-panah { font-size: 10px; color: #94a3b8; }
+  .rt-panah.rt-aktif { color: #0b2f6b; }
+  /* Strip ringkasan atas saat dealer dipilih (ringStripHtml, 2026-12-18): tabel yang sama,
+     dipadatkan. Tinggi dikunci JS ke kepala + 3 baris + Grand Total; 168px cuma cadangan
+     sebelum diukur. Baris lain disamarkan supaya mata langsung ke baris dealer terpilih. */
+  .rt-strip { max-height: 168px; overflow: auto; border: 1px solid #e2e8f0; border-radius: 10px; }
+  .rt-ringkas { font-size: 11px; }
+  .rt-ringkas th, .rt-ringkas td { padding: 4px 7px; }
+  .rt-ringkas thead th { height: 24px; font-size: 9.5px; cursor: default; }
+  .rt-ringkas thead tr.rt-baris2 th { top: 24px; }
+  .rt-ringkas .rt-kode { width: 88px; min-width: 88px; max-width: 88px; }
+  .rt-ringkas .rt-nama { left: 88px; min-width: 190px; max-width: 190px; white-space: nowrap;
+    overflow: hidden; text-overflow: ellipsis; }
+  .rt-ringkas td.rt-nama span { font-weight: 800; }
+  .rt-ringkas tbody tr { cursor: pointer; }
+  .rt-ringkas tbody tr.rt-fokus { cursor: default; }
+  .rt-ringkas tbody tr:not(.rt-fokus) td, .rt-ringkas tbody tr:not(.rt-fokus) td span {
+    color: #c3cad5 !important; font-weight: 500; }
+  .rt-ringkas tbody tr:not(.rt-fokus):hover td, .rt-ringkas tbody tr:not(.rt-fokus):hover td span {
+    color: #475569 !important; }
+  .rt-ringkas tbody tr.rt-fokus td, .rt-ringkas tbody tr.rt-fokus td.rt-pct, .rt-ringkas tbody tr.rt-fokus:hover td {
+    background: #fff7ed; font-weight: 800; border-bottom-color: #fdba74; box-shadow: inset 0 1px 0 #fdba74; }
+  /* Garis atas lewat bayangan, bukan border: tinggi baris terpilih harus sama dengan baris
+     lain karena tinggi strip dihitung dari baris itu. */
+  .rt-ringkas tbody tr.rt-fokus td.rt-kode { box-shadow: inset 4px 0 0 #d97706, inset 0 1px 0 #fdba74; }
+  .rt-ringkas tbody tr.rt-fokus td.rt-klik:hover { background: #e0e7ff; }
   </style>
 </head>
 <body class="text-slate-800 flex flex-col h-screen overflow-hidden">
@@ -556,7 +633,7 @@
     <div class="pilih shrink-0" id="pilih-pos"></div>
     <!-- Sejak 2026-09-14: "PROPORSI PENJUALAN" tidak lagi kartu inline di halaman —
          cuma tombol ini, buka popup (openTreemapFull(), lihat #modal-treemap). -->
-    <button onclick="openTreemapFull()" title="Proporsi Penjualan" class="ml-auto shrink-0 text-slate-400 hover:text-slate-700 px-2"><i class="ph-fill ph-chart-bar text-lg"></i></button>
+    <button onclick="openTreemapFull()" title="Sales Contribution" class="ml-auto shrink-0 text-slate-400 hover:text-slate-700 px-2"><i class="ph-fill ph-chart-bar text-lg"></i></button>
     <!-- Dua kendali milik halaman Confidence Fusion, menumpang di bilah global
          (permintaan tim: di sebelah ikon Proporsi Penjualan). Ditaruh SESUDAH ikon
          itu, bukan sebelumnya: `ml-auto` di ikon itulah yang merata-kanankan seluruh
@@ -1423,7 +1500,8 @@
 <div id="modal-treemap" class="hidden fixed inset-0 z-[310] bg-slate-900/40 flex items-center justify-center p-6" onclick="if (event.target === this) closeTreemapFull()">
   <div class="bg-white rounded-2xl shadow-xl p-5 w-full max-w-2xl">
     <div class="flex items-center justify-between mb-3">
-      <div class="flex items-center gap-2 text-sm font-bold text-slate-700"><i class="ph-fill ph-chart-bar"></i> PROPORSI PENJUALAN</div>
+      <!-- Judul "PROPORSI PENJUALAN" diganti "SALES CONTRIBUTION" 2026-12-18 (permintaan tim). -->
+      <div class="flex items-center gap-2 text-sm font-bold text-slate-700"><i class="ph-fill ph-chart-bar"></i> SALES CONTRIBUTION</div>
       <div class="flex items-center gap-1.5">
         <div class="flex bg-slate-100 rounded-xl p-1 text-xs font-bold">
           <button onclick="setTreemapView('kota')" id="tm-kota" class="px-3 py-1.5 rounded-lg text-slate-500">Per Kabupaten</button>
@@ -1433,8 +1511,50 @@
         <button onclick="closeTreemapFull()" title="Tutup" class="px-2.5 py-1.5 rounded-lg text-[11px] font-bold border border-slate-200 text-slate-600 hover:bg-slate-50"><i class="ph ph-x"></i></button>
       </div>
     </div>
-    <p class="text-xs text-slate-400 mb-2">Klik salah satu blok untuk memfilter peta dan tabel.</p>
+    <p class="text-xs text-slate-400 mb-2">Arahkan kursor ke blok untuk melihat total unit dan kontribusinya. Klik untuk memfilter peta dan tabel.</p>
     <div id="treemap-chart" style="height:420px"></div>
+    <!-- Diisi renderTreemap(): apa yang tidak tampil sebagai blok dan arti tanda * (dummy). -->
+    <div id="treemap-catatan" class="text-[11px] text-slate-500 mt-2 space-y-0.5"></div>
+  </div>
+</div>
+
+<!-- Detail Ring per Dealer (ring-table.js, 2026-12-18) — dibuka tombol "Detail ring per
+     dealer" di ringkasan karesidenan/kabupaten panel kiri. Tabelnya 16 kolom, jadi sengaja
+     di dialog lebar di atas peta, bukan di panel 384 px. Klik latar gelap, Esc, atau Tutup
+     menutupnya. -->
+<div id="modal-ring-tabel" class="hidden fixed inset-0 z-[310] bg-slate-900/40 flex items-center justify-center p-4" onclick="if (event.target === this) closeRingTable()">
+  <div class="bg-white rounded-2xl shadow-xl w-full max-w-[1320px] flex flex-col overflow-hidden" style="max-height:calc(100vh - 2rem)">
+    <div class="shrink-0 px-5 pt-4 pb-3 border-b border-slate-100">
+      <div class="flex items-start gap-3">
+        <i class="ph-fill ph-table text-2xl" style="color:var(--astra-navy)"></i>
+        <div class="min-w-0">
+          <div id="rt-judul" class="text-lg font-extrabold text-slate-800 leading-tight">Detail Ring per Dealer</div>
+          <div id="rt-sub" class="text-xs text-slate-500"></div>
+        </div>
+        <button onclick="closeRingTable()" class="ml-auto shrink-0 px-3 py-1.5 rounded-lg text-xs font-bold border border-slate-200 text-slate-600 hover:bg-slate-50"><i class="ph ph-x mr-1"></i>Tutup</button>
+      </div>
+      <div class="flex items-center gap-2 mt-3 flex-wrap">
+        <div class="relative">
+          <i class="ph ph-magnifying-glass absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400"></i>
+          <input id="rt-cari" type="search" oninput="searchRingTable()" placeholder="Cari kode atau nama dealer"
+                 class="pl-8 pr-3 py-1.5 rounded-lg border border-slate-200 text-xs w-64 focus:outline-none focus:border-slate-400">
+        </div>
+        <div class="flex bg-slate-100 rounded-xl p-1 text-xs font-bold" title="Persempit tabel di layar kecil">
+          <button id="rt-view-semua" onclick="setRingTableView('semua')" class="px-3 py-1.5 rounded-lg bg-white text-slate-800 shadow-sm">Unit &amp; %</button>
+          <button id="rt-view-unit" onclick="setRingTableView('unit')" class="px-3 py-1.5 rounded-lg text-slate-500">Unit</button>
+          <button id="rt-view-persen" onclick="setRingTableView('persen')" class="px-3 py-1.5 rounded-lg text-slate-500">%</button>
+        </div>
+        <button onclick="downloadRingTable()" class="ml-auto px-3 py-1.5 rounded-lg text-xs font-bold border border-slate-200 text-slate-600 hover:bg-slate-50"><i class="ph ph-download-simple mr-1"></i>Unduh CSV</button>
+      </div>
+    </div>
+    <div id="rt-isi" class="flex-1 min-h-0 overflow-auto"></div>
+    <div class="shrink-0 px-5 py-2.5 border-t border-slate-100 text-[11px] text-slate-500 leading-relaxed">
+      <b>Lokasi</b> = kecamatan tempat dealer berada · <b>Ring 1–3</b> = kecamatan ring dealer ·
+      <b>Others</b> = di luar ring, masih di kabupaten dealer atau kecamatan yang berbatasan ·
+      <b>Pelwil</b> = Pelanggaran Wilayah, di luar ring dan di luar wilayah dealer.
+      % dihitung terhadap total dealer itu; <b>Contr.</b> terhadap total wilayah.
+      Klik angka untuk menyorot kecamatannya di peta, klik nama untuk memilih dealer.
+    </div>
   </div>
 </div>
 

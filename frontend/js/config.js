@@ -47,6 +47,13 @@ export const CUSTOMER_PANEL_LIMIT = 60;
 export const PROVINCE_NAMES = { '33': 'Jawa Tengah', '34': 'DI Yogyakarta' };
 
 /**
+ * Judul panel kiri saat filter Karesidenan "Semua" — gabungan seluruh karesidenan adalah
+ * wilayah main dealer. Sampai 2026-12-18 tertulis "Semua Karesidenan" (diganti atas
+ * permintaan tim). Begitu satu karesidenan dipilih, judulnya nama karesidenan itu.
+ */
+export const MAIN_DEALER_NAME = 'Astra Motor Yogyakarta';
+
+/**
  * Karesidenan (Kares) — pengganti filter Provinsi, diminta Pakbos 2026-08-30.
  *
  * Tiga pilihan TETAP, bukan diturunkan dari data. Kota di luar daftar ini disembunyikan

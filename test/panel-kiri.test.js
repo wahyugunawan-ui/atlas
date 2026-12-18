@@ -111,14 +111,18 @@ global.ApexCharts = class { render() {} destroy() {} };
   // Sleman (D1 10+30, D2 20 = 60) dari Kares Yogyakarta (60 + D3 40 = 100) = 60%, walau
   // filter Kabupaten Sleman sedang aktif (penyebut tidak boleh ikut disaring).
   assert.match(html, /Kontribusi Penjualan ke Karesidenan Yogyakarta[\s\S]*?60[,.]00%/);
-  // Daftar dealer: tombol data-aksi berwarna, judul hover, Detail sebaris dengan persen.
+  // Dealer dan Kontribusi = TABEL ringkas (revisi 2026-12-18): Dealer | Unit | Contr., nama
+  // tetap tombol data-aksi berwarna titiknya.
   assert.match(html, /data-aksi="dealer" data-dealer="D1"[^>]*style="color:#/, 'nama dealer tidak berwarna titiknya');
   assert.doesNotMatch(html, /onclick="applyScope\('dealer'/, 'kode dealer masih masuk string JS onclick');
   assert.match(html, /title="Total penjualan"/);
   assert.match(html, /title="Persentase kontribusi dealer ke kabupaten"/);
-  assert.match(html, /<summary[^>]*>[\s\S]*?Detail[\s\S]*?66[,.]67%<\/span>\s*<\/summary>/, 'Detail tidak sebaris dengan persentase');
-  assert.match(html, /data-aksi="ring" data-dealer="D1" data-kategori="1"/, 'baris Detail ring tidak bisa diklik');
-  // Komposisi Ring Dealer: tiap baris membuka daftar dealer.
+  assert.match(html, /<table class="dealer-tabel[\s\S]*?data-dealer="D1"[\s\S]*?>40<\/td>[\s\S]*?>66[,.]67%<\/td>/,
+    'baris dealer di tabel tidak memuat unit dan kontribusinya');
+  assert.doesNotMatch(html, /class="dealer-detail/, 'detail ring per dealer masih <details> di panel, harusnya di tabel Detail');
+  assert.doesNotMatch(html, /Komposisi Ring Dealer/, 'judul "Komposisi Ring Dealer" harus dihapus');
+  assert.match(html, /data-aksi="tabel-ring"/, 'tombol Detail tabel ring tidak ada di ringkasan kabupaten');
+  // Komposisi ring tetap ada: tiap baris membuka daftar dealer.
   assert.match(html, /<details class="ring-baris[\s\S]*?Ring 1[\s\S]*?Dealer Dua[\s\S]*?20/);
 
   /* --- 5. klik baris Detail ring -> dealer + sorotan kategori --- */
@@ -148,23 +152,31 @@ global.ApexCharts = class { render() {} destroy() {} };
   assert.equal(pageFilters().kares, 'ALL', 'X pada ringkasan karesidenan harus melepas karesidenan');
   renders = 0;
   tables.closeDistrictDetail();
-  assert.equal(renders, 0, 'X pada "Semua Karesidenan" tidak boleh melakukan apa-apa');
+  assert.equal(renders, 0, 'X pada ringkasan "Astra Motor Yogyakarta" (semua karesidenan) tidak boleh melakukan apa-apa');
   assert.ok(!kelas.kelurahanDetailPanel.has('translate-x-full') && !kelas.kelurahanDetailPanel.has('hidden'),
-    'X pada "Semua Karesidenan" menyembunyikan panel kiri');
+    'X pada ringkasan semua karesidenan menyembunyikan panel kiri');
 
   /* --- 7. panel kiri SELALU tampil: ringkasan karesidenan bila Kab./Kec. kosong --- */
   Object.assign(pageFilters(), makeFilter());
   kelas.kelurahanDetailPanel.clear();
   tables.openKaresSummary('ALL');
-  assert.equal(elements.kelurahanDetailJenis.textContent, 'Karesidenan');
-  assert.equal(elements.kelurahanDetailTitle.textContent, 'Semua Karesidenan');
+  // Revisi 2026-12-18: tanpa label jenis "Karesidenan", judul = main dealer, tanpa Jumlah Kecamatan.
+  assert.equal(elements.kelurahanDetailJenis.textContent, '', 'label "Karesidenan" di atas judul harus hilang');
+  assert.equal(elements.kelurahanDetailTitle.textContent, 'Astra Motor Yogyakarta');
   assert.ok(kelas['map-shell'].has('panel-terbuka'), 'panel kiri tidak terbuka tanpa filter');
   assert.match(elements.kelurahanDetailList.innerHTML, /Total Penjualan Dealer<\/div><div[^>]*>100<\/div>/,
     'gabungan semua karesidenan = 100 unit');
+  assert.doesNotMatch(elements.kelurahanDetailList.innerHTML, /Jumlah Kecamatan/,
+    '"Jumlah Kecamatan" harus dihapus dari ringkasan karesidenan');
+  assert.doesNotMatch(elements.kelurahanDetailList.innerHTML, /Komposisi Ring Dealer/);
+  assert.match(elements.kelurahanDetailList.innerHTML, /data-aksi="tabel-ring"[\s\S]*?Dealer dan Kontribusi ke Karesidenan/,
+    'tombol Detail harus menempel di komposisi ring, di atas tabel dealer');
   assert.doesNotMatch(elements.kelurahanDetailList.innerHTML, /Kontribusi Penjualan ke Semua Karesidenan/,
     'gabungan semua karesidenan tidak punya porsi untuk ditampilkan');
   tables.openKaresSummary('yogyakarta');
-  assert.equal(elements.kelurahanDetailTitle.textContent, 'Karesidenan Yogyakarta');
+  assert.equal(elements.kelurahanDetailTitle.textContent, 'Karesidenan Yogyakarta',
+    'karesidenan terpilih harus tetap bernama karesidenannya');
+  assert.equal(elements.kelurahanDetailJenis.textContent, '');
   assert.match(elements.kelurahanDetailList.innerHTML, /Kontribusi Penjualan ke Semua Karesidenan/);
   assert.match(elements.kelurahanDetailList.innerHTML, /title="Persentase kontribusi dealer ke karesidenan"/);
   assert.doesNotMatch(elements.kelurahanDetailList.innerHTML, /Distribusi Posisi Relatif/);

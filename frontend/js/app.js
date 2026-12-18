@@ -23,7 +23,7 @@ import {
   setupMap, toggleFullscreen, toggleFusionPoints, toggleOpsiPeta,
 } from './map.js';
 import {
-  closeSelectionInfo, selectOutlet, showDistrictTooltip,
+  closeSelectionInfo, resetDistrictTooltipCache, selectOutlet, showDistrictTooltip,
 } from './outlets.js';
 import {
   closeDealerCard, closeTreemapFull, renderDealerCard, renderTopSummary,
@@ -32,6 +32,9 @@ import {
   setPerformanceCriteria, setPerformanceCoverageFocus, setTreemapView, syncFullscreenPanels,
   togglePerformanceSort, toggleLivePerforma,
 } from './render.js';
+import {
+  closeRingTable, downloadRingTable, searchRingTable, setRingTableView,
+} from './ring-table.js';
 import { S } from './state.js';
 import { renderTargets, saveTargetInput } from './targets.js';
 import {
@@ -83,6 +86,8 @@ const HANDLERS = {
   toggleLivePerforma, openPerformaFull, closePerformaFull,
   setPerformanceCriteria, setPerformanceCoverageFocus, filterPerformanceGroup,
   openTreemapFull, closeTreemapFull,
+  // tabel Detail Ring per Dealer (ring-table.js, 2026-12-18)
+  closeRingTable, setRingTableView, searchRingTable, downloadRingTable,
   // target penjualan (seksi Persentase Keberhasilan Target)
   saveTargetInput,
   // sunting pos
@@ -139,6 +144,7 @@ Object.assign(window, HANDLERS);
  */
 export function renderAll() {
   if (S.filterPage !== 'peta') return;
+  resetDistrictTooltipCache();
 
   // Bilah filter ikut disamakan DI SINI, bukan cuma di penangan dropdown-nya.
   // Klik marker, blok treemap, baris performa, dan chip kartu dealer semuanya

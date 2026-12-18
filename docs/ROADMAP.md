@@ -53,6 +53,10 @@ Istilah wilayah memakai terjemahan resmi BPS supaya konsisten:
 
 ## Sedang dikerjakan
 
+**Revisi 3 dari daftar revisi 2026-12-18 — menunggu user.** Pesannya hanya "Revisi 3 yakni
+pada gambar 4", tanpa uraian apa yang harus diubah. Gambar 4 kemungkinan peta Cilacap dengan
+Ring 3 dan Opsi Peta. Belum ada yang ditebak atau dikerjakan.
+
 **Pemeriksaan akses ATLAS dan Tailscale (2026-11-13) — selesai.** Tailscale
 tersambung dan Funnel aktif di `https://piq.taild9c7d6.ts.net`, mengarah ke
 `127.0.0.1:3100` sesuai konfigurasi laptop. ATLAS dan PostgreSQL port 5433
@@ -359,6 +363,110 @@ cuma perluasan ke Sulawesi ke timur.
 
 ## Selesai
 
+### Strip ringkasan atas = tabel ring dealer terpilih (2026-12-18, putaran kedua)
+
+Permintaan user: saat dealer dipilih (filter, marker peta, atau baris panel), strip oranye
+(`#ringkas-utama` dan `#fs-ringkas-utama`) tidak lagi berisi kartu Kabupaten/Total Penjualan
+Dealer/Dealer Terdaftar/Kecamatan Terlayani.
+
+- **Isinya.** Tabel ring dengan kepala yang sama dengan Detail Ring per Dealer.
+  - Barisnya semua dealer Astra Motor Yogyakarta pada periode aktif, urut Total Sales.
+  - Terlihat 3 baris plus Grand Total; tinggi dikunci JS dari ukuran baris sungguhan.
+- **Fokus dan pergantian.**
+  - Baris dealer terpilih ditengahkan dan ditandai oranye; baris lain disamarkan.
+  - Berganti dealer menggulir halus dari baris lama ke baris baru. Gerakan dimatikan bila
+    `prefers-reduced-motion`.
+  - Klik baris samar memilih dealer itu; klik angka menyorot kecamatan kategorinya. Baris
+    terpilih sengaja tidak bisa diklik, karena `applyScope` pada dealer yang sama justru
+    melepasnya.
+- **Kapan tidak tampil.** Panel kecamatan tetap menampilkan kartu kecamatan. Bila dealer
+  dilepas, kartu kembali.
+- **Kode.** `ringStripHtml`, `showRingStrip`, `stripScrollTop` di `ring-table.js`;
+  `topStripDealer` dan `mainDealerRingTable` di `render.js`; CSS `.rt-strip`/`.rt-ringkas`
+  di `index.html`.
+- **Pindah mode.** Strip layar penuh yang tersembunyi di Detail View ditengahkan ulang lewat
+  `ResizeObserver` begitu terlihat (sudah diperiksa di browser: Dashboard ↔ Detail View).
+
+Tes: bagian 9 `ring-table.test.js`. Ketujuh mutasi ini memerahkan tes:
+
+- strip ikut filter dealer;
+- strip hanya dealer sekabupaten;
+- panel kecamatan diabaikan;
+- periode diabaikan;
+- baris fokus hilang;
+- tidak menengahkan;
+- kepala strip bisa diurut.
+
+61/61 berkas tes lolos.
+
+**Bug lama yang ditemukan, belum diperbaiki (menunggu keputusan user).** Bila dealer dipilih,
+panel kabupaten menghitung dari baris yang sudah tersaring ke dealer itu:
+
+- tabel "Dealer dan Kontribusi ke Kabupaten" menampilkan dealer terpilih 100,00% dan dealer
+  lain 0;
+- "Total Penjualan Dealer" hanya angka dealer itu;
+- "Kontribusi ke Karesidenan" tetap dihitung dari semua dealer kabupaten.
+
+Akibatnya angka di panel kiri bertabrakan dengan strip baru (mis. KOMPO MOTOR 100,00% di
+panel, 2,37% di strip).
+
+### Revisi panel kiri, tabel ring per dealer, tooltip kecamatan, Sales Contribution (2026-12-18)
+
+Dikerjakan di salinan lokal (`atlas-data/`, Node 24 + PostgreSQL 17/PostGIS portabel, data
+dipulihkan dari dump). Gambar "Proporsi Penjualan" tidak ikut terlampir, jadi revisi itu
+dikerjakan dari teksnya saja.
+
+1. **Ringkasan teratas panel kiri.**
+   - Label jenis "Karesidenan" dihapus.
+   - Judul "Semua Karesidenan" diganti "Astra Motor Yogyakarta" (`MAIN_DEALER_NAME`,
+     `config.js`). Bila satu karesidenan dipilih, judul tetap nama karesidenannya.
+   - Jumlah Kecamatan dihapus dari ringkasan karesidenan. Ringkasan kabupaten masih
+     menampilkannya karena itu tidak diminta.
+2. **"Dealer dan Kontribusi ke Karesidenan".**
+   - Daftar dealer dengan `<details>` "Detail ring" diganti tabel ringkas Dealer | Unit |
+     Contr.
+   - Tulisan "Komposisi Ring Dealer N" dihapus.
+   - Tombol "Detail ring per dealer (tabel)" di bawah ringkasan ring membuka modal
+     `#modal-ring-tabel` (`ring-table.js`). Kolomnya: Kode, Nama, Total Sales, Contr, Unit
+     dan % untuk Lokasi/Ring 1–3/Others/Pelwil, plus baris Grand Total.
+   - Tabel yang lebar ini sengaja dibuka di modal, bukan di panel. Header dan dua kolom
+     pertama sticky, Grand Total sticky di bawah.
+   - Fitur tabel: pilihan tampilan Unit & % / Unit / %, cari, urut per kolom, dan Unduh CSV
+     (`;`, koma desimal, BOM).
+   - Klik angka menyorot kecamatan kategori itu di peta; klik nama memilih dealer.
+   - Panel kecamatan masih memakai daftar dealer lama.
+3. **Revisi 3** belum dikerjakan; lihat "Sedang dikerjakan".
+4. **Tooltip kecamatan.**
+   - Baris kabupaten ("Purbalingga 409 penjualan …") dihapus.
+   - Ditambah "Kategori ring" per dealer: maksimal 3 baris lalu "+N dealer lain". Bila tidak
+     ada ring, tampil "Di luar ring {dealer}" atau "Belum masuk ring dealer mana pun".
+   - "x% dalam jangkauan" diganti kalimat "Perkiraan X dari N unit (P%) dibeli konsumen yang
+     tinggal ≤ K km dari dealer/pos penjualnya." (`coverageSentence`).
+   - Cache tooltip dikosongkan di `renderAll()` (`resetDistrictTooltipCache`), jadi
+     `outlets.js` tetap tidak membaca `S.sales`.
+5. **Proporsi Penjualan → "Sales Contribution".**
+   - Masalahnya: Per Pos dulu menampilkan blok dealer, karena 16.586 dari 19.580 unit
+     tercatat ke proxy dealer.
+   - Sekarang hanya pos fisik yang tampil (`posSalesTotals`). Pos tanpa angka nyata memakai
+     dummy berlabel " *".
+   - Unit yang tidak bisa ditaruh ke pos dilaporkan di `#treemap-catatan`.
+   - Tooltip blok: total unit dan % kontribusi; untuk pos ditambah dealer induk dan porsinya
+     di dealer itu.
+
+Tes: `ring-table.test.js` baru, `panel-kiri.test.js` diperbarui. Mutasi yang memerahkan tes:
+
+- proxy dihitung sebagai pos;
+- ring dealer tanpa penjualan tidak disebut;
+- penyebut kontribusi salah;
+- pembulatan dummy naif;
+- judul lama "Semua Karesidenan";
+- label "Karesidenan" kembali;
+- tampilan Unit masih memuat kolom %;
+- Per Pos kembali ke outlet mentah.
+
+Karakter kontrol (0x07/0x08) di ROADMAP baris 385/403 sudah diperbaiki. Sebelum sesi ini,
+karakter itu membuat `docs.test.js` merah. Hasil akhir: 61/61 berkas tes lolos.
+
 ### Revisi minor 1–5: Dashboard bawaan, Titik Berwarna, kategori Lokasi, sorot dealer, teks pencarian (2026-11-14)
 
 1. Layar penuh jadi tampilan bawaan, bernama **Dashboard**; tampilan lama **Detail View**
@@ -382,7 +490,7 @@ Tes: `sales-stats` dan `panel-kiri` diperbarui; mutasi (matikan aturan Lokasi) m
 Importer KTP (`source-import.js`) membaca kolom `POS Code` (opsional). Kode yang cocok pos
 fisik di master dicatat ke pos itu; kosong/asing tetap ke proxy dealer, dan kode asing
 dilaporkan di pesan hasil (tidak menggagalkan impor). CDB Agustus diimpor ulang ke DB laptop
-(backup: `C:stra-dataackup\sebelum-poscode-2026-11-14\`): **2.994 unit / 2.463 baris
+(backup: `C:\astra-data\backup\sebelum-poscode-2026-11-14\`): **2.994 unit / 2.463 baris
 kini di pos fisik**, 16.586 unit masih di proxy dealer.
 
 **DUMMY, bukan data:** pos tanpa angka nyata menampilkan angka contoh berlabel "dummy"
@@ -400,7 +508,7 @@ Tes: `source-import-sales` (+ uji mutasi), `panel-kiri` (legenda, dummy). 60/60 
 - `customer_ktp` belum menyimpan `POS Code` per baris (hanya `sales` yang per pos).
 - Kembali dari halaman Fusion tidak otomatis ke Dashboard.
 - Server dijalankan lepas dari sesi (node, PID bisa dilihat di Task Manager); Funnel Tailscale
-  publik `piq.taild9c7d6.ts.net` MENYALA ke port 3100 — matikan dengan `opskses-luar-mati.bat`.
+  publik `piq.taild9c7d6.ts.net` MENYALA ke port 3100 — matikan dengan `ops\akses-luar-mati.bat`.
 
 ### Koreksi: panel kiri selalu tampil, ringkasan karesidenan (2026-11-09)
 

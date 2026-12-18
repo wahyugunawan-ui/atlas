@@ -6,13 +6,15 @@ import {
 } from './colors.js';
 import { $, esc, formatNumber, formatPercent, sumBy } from './dom.js';
 import {
-  activeRows, applyScope, clearScope, dealerCityOf, dealerRegionInfo, pageFilters, scopeLabel,
+  activeRows, applyScope, clearScope, dealerCityOf, dealerRegionInfo, pageFilters, periodRows, scopeLabel,
   scopeValue,
 } from './filters.js';
 export { dealerRegionInfo };
+import { KARESIDENAN, MAIN_DEALER_NAME } from './config.js';
+import { releaseRingStrip, ringStripHtml, showRingStrip } from './ring-table.js';
 import {
-  contributionsByOutlet, contributionsByDistrict, dealerRingSplit, dealersByRingCategory, groupSplit, POSISI_LABEL,
-  posContributionInDealer, dummyPosShares, relativePosition, ringCells, contributionPercent,
+  contributionsByOutlet, contributionsByDistrict, dealerRingSplit, dealerRingTable, dealersByRingCategory, groupSplit,
+  POSISI_LABEL, posContributionInDealer, posSalesTotals, dummyPosShares, relativePosition, ringCells, contributionPercent,
 } from './sales-stats.js';
 import { posisiBadgeHtml } from './tables.js';
 import { S } from './state.js';
@@ -603,12 +605,45 @@ function topScopeSummary(rows) {
   return baseScopeSummary(rows);
 }
 
+/**
+ * Dealer yang barisnya ditampilkan strip atas sebagai tabel ring; null = strip berisi kartu.
+ * Dealer terpilih (lewat filter, marker, baris panel, atau pos miliknya) menang atas kartu
+ * kabupaten; panel kecamatan tetap kartu kecamatan karena itu yang sedang dibaca.
+ */
+export function topStripDealer() {
+  const view = S.panelView;
+  if (view && view.kind === 'district') return null;
+  const code = scopeValue('dealer');
+  return code !== 'ALL' && S.dealerByCode[code] ? code : null;
+}
+
+/**
+ * Tabel ring SEMUA dealer Astra Motor Yogyakarta (seluruh karesidenan) pada periode aktif —
+ * sama dengan Detail Ring per Dealer tanpa filter wilayah. Sengaja TIDAK ikut filter
+ * dealer/pos/kabupaten: memilih dealer mengisi Kabupaten-nya, dan tabel yang menyusut ke
+ * dealer satu kabupaten (atau ke satu dealer 100%) tidak bisa dibandingkan dan tidak bisa
+ * "digulir ke dealer lain". Contr. = porsi dealer terhadap total semua dealer itu.
+ */
+export function mainDealerRingTable(focusCode) {
+  const cities = new Set(Object.values(KARESIDENAN).flatMap((k) => k.cities));
+  const include = S.dealers.filter((d) => cities.has(d.cityCode) || d.code === focusCode).map((d) => d.code);
+  const ikut = new Set(include);
+  const rows = periodRows().filter((r) => ikut.has(r.dealer));
+  return dealerRingTable(rows, (code) => ({ ringMap: S.dealerRings[code], info: dealerRegionInfo(code) }), include);
+}
+
 export function renderTopSummary(rows) {
-  const html = topScopeSummary(rows);
-  $('ringkas-utama').innerHTML = html;
   // #fs-ringkas-utama (strip di atas kartu dealer/pos, layar penuh) menampilkan
   // ringkasan yang SAMA — sebelumnya angka ini hilang begitu masuk layar penuh.
-  if ($('fs-ringkas-utama')) $('fs-ringkas-utama').innerHTML = html;
+  const wadah = [$('ringkas-utama'), $('fs-ringkas-utama')].filter(Boolean);
+  const dealer = topStripDealer();
+  if (dealer) {
+    const html = ringStripHtml(mainDealerRingTable(dealer), dealer, MAIN_DEALER_NAME);
+    wadah.forEach((el) => showRingStrip(el, html));
+    return;
+  }
+  const html = topScopeSummary(rows);
+  wadah.forEach((el) => { releaseRingStrip(el); el.innerHTML = html; });
 }
 
 export function renderPerformance(rows) {
@@ -996,9 +1031,28 @@ export const MODES = {
   pos: { title: 'PERINGKAT POS' },
 };
 
+/**
+ * Unit per blok treemap. Mode 'pos' memakai posSalesTotals(): HANYA pos fisik, sisa
+ * tingkat dealer dibagi dummy ke pos tanpa angka nyata. Sampai 2026-12-18 mode ini
+ * menjumlah per `outlet` apa adanya, dan baris proxy tingkat dealer (namanya nama dealer)
+ * membuat "Per Pos" berisi dealer.
+ *
+ * @return {Object<string, number>}  plus, untuk mode 'pos', properti tak-terhitung
+ *   `_pos` = hasil posSalesTotals() (dummy dan sisa tak tertempatkan) untuk keterangan.
+ */
 export function totalsByMode(rows, mode) {
   if (mode === 'dealer') return sumBy(rows, 'dealer');
-  if (mode === 'pos') return sumBy(rows, 'outlet');
+  if (mode === 'pos') {
+    const posByDealer = new Map();
+    (S.realOutlets || []).forEach((o) => {
+      if (!posByDealer.has(o.dealerCode)) posByDealer.set(o.dealerCode, []);
+      posByDealer.get(o.dealerCode).push(o.code);
+    });
+    const hasil = posSalesTotals(rows, posByDealer, isRealOutlet);
+    const out = Object.fromEntries([...hasil.units].filter(([, u]) => u > 0));
+    Object.defineProperty(out, '_pos', { value: hasil, enumerable: false });
+    return out;
+  }
   // Peringkat KOTA = kota ASAL DEALER (dealers.city_code), bukan kota pelanggan — sama
   // dengan arti filter Kota. Dengan begitu total satu blok persis sama dengan angka yang
   // muncul begitu blok itu diklik (filter Kota = seluruh penjualan dealer di kota itu).
@@ -1037,8 +1091,34 @@ export function setTreemapView(mode) {
   renderPerformance(rows);
 }
 
+/**
+ * Isi tooltip satu blok Sales Contribution: nama, unit, dan % kontribusi terhadap SELURUH
+ * penjualan pada filter aktif (bukan terhadap 24 blok yang tampil). Pos juga menyebut
+ * porsinya di dealer induknya, dan label dummy kalau angkanya contoh.
+ */
+export function treemapTooltipHtml(mode, code, totals, grandTotal, dealerTotals) {
+  const units = totals[code] || 0;
+  const persen = contributionPercent(units, grandTotal);
+  const info = totals._pos;
+  const dummy = mode === 'pos' && info && info.dummy.has(code);
+  const outlet = mode === 'pos' ? S.outletByCode[code] || {} : null;
+  const keDealer = outlet && dealerTotals ? contributionPercent(units, dealerTotals[outlet.dealerCode] || 0) : null;
+  return '<div class="px-3 py-2 text-xs" style="max-width:280px">' +
+    `<div class="font-extrabold text-slate-800 leading-snug">${esc(entityName(mode, code))}</div>` +
+    (outlet ? `<div class="text-[11px] text-slate-500">${esc(S.dealerNames[outlet.dealerCode] || outlet.dealerName || '')}</div>` : '') +
+    `<div class="mt-1.5 flex justify-between gap-4"><span class="text-slate-500">Total unit</span>` +
+    `<b class="mono text-slate-900">${esc(formatNumber(units))}</b></div>` +
+    `<div class="flex justify-between gap-4"><span class="text-slate-500">Kontribusi</span>` +
+    `<b class="mono text-slate-900">${esc(formatPercent(persen))}</b></div>` +
+    (keDealer != null ? `<div class="flex justify-between gap-4"><span class="text-slate-500">Porsi di dealernya</span>` +
+      `<b class="mono text-slate-700">${esc(formatPercent(keDealer))}</b></div>` : '') +
+    (dummy ? '<div class="mt-1 text-[10px] font-bold text-amber-600">Angka contoh (dummy): CDB belum memuat POS Code lengkap</div>' : '') +
+    '</div>';
+}
+
 /** Opsi ApexCharts treemap — sama untuk versi kecil dan besar, cuma tinggi beda. */
-function treemapOptions(mode, codes, totals, height) {
+function treemapOptions(mode, codes, totals, height, grandTotal, dealerTotals) {
+  const dummy = mode === 'pos' && totals._pos ? totals._pos.dummy : new Set();
   return {
     chart: {
       type: 'treemap', height, toolbar: { show: false }, fontFamily: 'Manrope',
@@ -1049,14 +1129,21 @@ function treemapOptions(mode, codes, totals, height) {
         },
       },
     },
-    series: [{ data: codes.map((code) => ({ x: entityName(mode, code), y: totals[code] })) }],
+    // Pos dummy diberi tanda * di labelnya supaya terbedakan tanpa harus menyorotnya.
+    series: [{ data: codes.map((code) => ({
+      x: entityName(mode, code) + (dummy.has(code) ? ' *' : ''), y: totals[code],
+    })) }],
     colors: codes.map((code) => entityColor(mode, code)),
     // enableShades dimatikan supaya ApexCharts tidak menggelapkan warnanya sendiri —
     // warna di treemap harus sama persis dengan di peta dan legenda.
     plotOptions: { treemap: { distributed: true, enableShades: false } },
     legend: { show: false },
     dataLabels: { style: { fontSize: '11px', fontWeight: 700 } },
-    tooltip: { y: { formatter: (v) => formatNumber(v) + ' unit' } },
+    // Tooltip sendiri (revisi 2026-12-18): total unit + % kontribusi, bukan cuma unit.
+    tooltip: {
+      custom: ({ dataPointIndex }) => treemapTooltipHtml(mode, codes[dataPointIndex], totals,
+        grandTotal, dealerTotals),
+    },
   };
 }
 
@@ -1078,10 +1165,38 @@ export function renderTreemap(rows) {
   const totals = totalsByMode(rows, mode);
   const codes = Object.keys(totals).sort((a, b) => totals[b] - totals[a]).slice(0, 24);
   S.treemapCodes = codes;
+  // Penyebut kontribusi = seluruh penjualan filter aktif, termasuk yang tidak tampil sebagai
+  // blok (di luar 24 teratas, atau belum tertempatkan ke pos).
+  const grandTotal = rows.reduce((sum, r) => sum + r.units, 0);
+  const dealerTotals = mode === 'pos' ? sumBy(rows, 'dealer') : null;
 
   if (S.treemapChart) S.treemapChart.destroy();
-  S.treemapChart = new ApexCharts($('treemap-chart'), treemapOptions(mode, codes, totals, 420));
+  S.treemapChart = new ApexCharts($('treemap-chart'),
+    treemapOptions(mode, codes, totals, 420, grandTotal, dealerTotals));
   S.treemapChart.render();
+
+  const catatan = $('treemap-catatan');
+  if (catatan) catatan.innerHTML = treemapNoteHtml(mode, totals, grandTotal);
+}
+
+/**
+ * Keterangan di bawah treemap. Per Pos menyebut apa yang TIDAK tampil sebagai blok dan
+ * kenapa, plus arti tanda *. Angka yang hilang tanpa disebut membuat orang mengira
+ * blok-blok yang tampil adalah seluruh penjualan.
+ */
+export function treemapNoteHtml(mode, totals, grandTotal) {
+  const bagian = [];
+  if (mode === 'pos' && totals._pos) {
+    const { dummy, unassigned, dealersWithoutPos } = totals._pos;
+    if (dummy.size) bagian.push('<b>*</b> = angka contoh (dummy): penjualan dealer yang belum tercatat per pos dibagi ke pos-posnya.');
+    if (unassigned > 0) {
+      bagian.push(`${esc(formatNumber(unassigned))} unit (${esc(formatPercent(contributionPercent(unassigned, grandTotal)))}) tidak tampil ` +
+        (dealersWithoutPos.size ? `karena ${esc(formatNumber(dealersWithoutPos.size))} dealer belum punya pos fisik.` : 'karena belum tercatat ke pos mana pun.'));
+    }
+  }
+  const tampil = Object.keys(totals).length;
+  if (tampil > 24) bagian.push(`Menampilkan 24 dari ${esc(formatNumber(tampil))} blok terbesar.`);
+  return bagian.map((t) => `<div>${t}</div>`).join('');
 }
 
 export function selectEntity(mode, code) {

@@ -442,6 +442,192 @@ export function ringCells(split) {
   ];
 }
 
+/** Urutan kategori ring di seluruh layar: kolom tabel, baris komposisi, tooltip. */
+export const RING_CATEGORIES = ['lokasi', 1, 2, 3, 'others', 'violation'];
+
+/** Nama kategori ring untuk layar. Kunci tak dikenal dikembalikan apa adanya. */
+export function ringCategoryLabel(category) {
+  return {
+    lokasi: 'Lokasi', 1: 'Ring 1', 2: 'Ring 2', 3: 'Ring 3',
+    others: 'Others', violation: 'Pelanggaran Wilayah',
+  }[category] || String(category);
+}
+
+/**
+ * Tabel kontribusi + komposisi ring per dealer (revisi 2026-12-18, "Dealer dan Kontribusi"
+ * jadi tabel): satu baris per dealer berisi total, kontribusi ke wilayah panel, unit per
+ * kategori, dan persen per kategori terhadap total DEALER ITU; satu baris Grand Total.
+ *
+ * Aturan kategorinya dealerRingSplit() yang sama dengan panel dan sorotan peta, jadi angka
+ * di tabel tidak bisa menyimpang dari keduanya. Persen dibulatkan balancedPercents() supaya
+ * tiap baris yang TAMPIL berjumlah tepat 100,0%.
+ *
+ * @param {Array<{dealer, district, units}>} rows  baris wilayah panel (sudah disaring)
+ * @param {function(string): {ringMap, info}} dealerInfo
+ * @param {string[]} [includeCodes]  dealer terdaftar yang tetap ikut walau tanpa penjualan
+ * @return {{lines: Array<{code, total, contribution, units, percent}>,
+ *   grand: {total, contribution, units, percent}}}  percent null bila total 0
+ */
+export function dealerRingTable(rows, dealerInfo, includeCodes = []) {
+  const grouped = new Map();
+  (rows || []).forEach((row) => {
+    if (!grouped.has(row.dealer)) grouped.set(row.dealer, []);
+    grouped.get(row.dealer).push(row);
+  });
+  (includeCodes || []).forEach((code) => { if (!grouped.has(code)) grouped.set(code, []); });
+
+  const persen = (units, total) => {
+    if (!total) return null;
+    const bulat = balancedPercents(RING_CATEGORIES.map((k) => (units[k] / total) * 100));
+    return Object.fromEntries(RING_CATEGORIES.map((k, i) => [k, bulat[i]]));
+  };
+
+  const grandUnits = Object.fromEntries(RING_CATEGORIES.map((k) => [k, 0]));
+  let grandTotal = 0;
+  const lines = [...grouped].map(([code, dealerRows]) => {
+    const { ringMap, info } = dealerInfo(code);
+    const split = dealerRingSplit(dealerRows, ringMap, info);
+    RING_CATEGORIES.forEach((k) => { grandUnits[k] += split.units[k]; });
+    grandTotal += split.total;
+    return { code, total: split.total, units: { ...split.units }, percent: persen(split.units, split.total) };
+  });
+  lines.forEach((line) => { line.contribution = contributionPercent(line.total, grandTotal); });
+  lines.sort((a, b) => b.total - a.total || String(a.code).localeCompare(String(b.code)));
+
+  return {
+    lines,
+    grand: {
+      total: grandTotal,
+      contribution: grandTotal ? 100 : null,
+      units: grandUnits,
+      percent: persen(grandUnits, grandTotal),
+    },
+  };
+}
+
+/**
+ * Kategori ring SATU kecamatan bagi dealer-dealer yang relevan, untuk tooltip peta
+ * (revisi 2026-12-18: "kecamatan ini masuk ring berapa?").
+ *
+ * Ring itu milik dealer, bukan milik kecamatan: satu kecamatan bisa Ring 1 dealer A dan
+ * Ring 3 dealer B. Jadi jawabannya per dealer:
+ *   - dealer yang BERJUALAN di kecamatan ini (dari `rows`, sudah tersaring filter aktif),
+ *     dengan kategori apa pun — termasuk Others/Pelanggaran Wilayah;
+ *   - dealer di `candidates` yang tidak berjualan di sini tapi kecamatan ini masuk
+ *     Lokasi/Ring 1–3-nya. Tanpa penjualan, "Others" atau "Pelanggaran" bukan informasi.
+ *
+ * Urut unit terbanyak, lalu urutan kategori, lalu kode — hasilnya stabil.
+ *
+ * @param {string} districtCode
+ * @param {Array<{dealer, district, units}>} rows
+ * @param {Iterable<string>} candidates  dealer yang ikut dipertimbangkan walau tanpa penjualan
+ * @param {function(string): {ringMap, info}} dealerInfo
+ * @return {Array<{code, category, units}>}
+ */
+export function districtRingLabels(districtCode, rows, candidates, dealerInfo) {
+  const units = new Map();
+  (rows || []).forEach((row) => {
+    if (row.district === districtCode) units.set(row.dealer, (units.get(row.dealer) || 0) + row.units);
+  });
+  const out = [];
+  new Set([...units.keys(), ...(candidates || [])]).forEach((code) => {
+    const { ringMap, info } = dealerInfo(code);
+    const category = ringCategoryOf(districtCode, ringMap, info);
+    const jumlah = units.get(code) || 0;
+    if (!jumlah && !['lokasi', 1, 2, 3].includes(category)) return;
+    out.push({ code, category, units: jumlah });
+  });
+  const urutan = (k) => RING_CATEGORIES.indexOf(k);
+  return out.sort((a, b) => b.units - a.units || urutan(a.category) - urutan(b.category)
+    || String(a.code).localeCompare(String(b.code)));
+}
+
+/**
+ * Kalimat jangkauan untuk tooltip kecamatan. Menggantikan "6% dalam jangkauan" yang
+ * tidak dimengerti tim (revisi 2026-12-18).
+ *
+ * `inside` adalah PERKIRAAN (luas kecamatan yang masuk lingkaran radius x unit, lihat
+ * splitByCoverage), jadi kalimatnya menyebut "perkiraan" dan unitnya dibulatkan.
+ *
+ * @param {number} inside   unit perkiraan di dalam radius (boleh pecahan)
+ * @param {number} total    unit yang bisa dihitung (kecamatan berpoligon)
+ * @param {number} radiusM  radius jangkauan, meter
+ * @return {string|null}    null bila tidak ada yang bisa dihitung
+ */
+export function coverageSentence(inside, total, radiusM) {
+  if (!total) return null;
+  const unit = Math.min(total, Math.round(inside));
+  const persen = Math.round((inside / total) * 100);
+  const km = Number((radiusM / 1000).toFixed(1));
+  return `Perkiraan ${unit} dari ${total} unit (${persen}%) dibeli konsumen yang tinggal ` +
+    `≤ ${km} km dari dealer/pos penjualnya.`;
+}
+
+/**
+ * Bulatkan `values` ke bilangan bulat yang berjumlah tepat `target` (sisa terbesar).
+ * Dipakai unit dummy per pos: pembulatan sendiri-sendiri membuat jumlahnya meleset satu
+ * dua unit dari sisa dealer, dan itu terlihat di total.
+ */
+function apportion(values, target) {
+  const floors = values.map(Math.floor);
+  let sisa = target - floors.reduce((a, b) => a + b, 0);
+  values.map((v, i) => ({ i, frac: v - floors[i] })).sort((a, b) => b.frac - a.frac || a.i - b.i)
+    .forEach(({ i }) => { if (sisa > 0) { floors[i] += 1; sisa -= 1; } });
+  return floors;
+}
+
+/**
+ * Unit per POS FISIK untuk tampilan "Per Pos" Sales Contribution (revisi 2026-12-18).
+ *
+ * Sebelumnya tampilan itu menjumlah per `outlet` apa adanya, dan karena sebagian besar
+ * penjualan masih tercatat di baris proxy TINGKAT DEALER (outlets.is_dealer_proxy, yang
+ * namanya nama dealer), bloknya berisi nama dealer — "Per Pos masih tampil dealer".
+ *
+ * Aturannya sama dengan Kontribusi per Pos di panel dealer: pos dengan angka nyata memakai
+ * angkanya; sisa dealer yang belum terpetakan dibagi ke pos TANPA angka nyata lewat
+ * dummyPosShares() (pemanggil WAJIB melabelinya dummy); dealer tanpa pos fisik sama sekali,
+ * atau yang semua posnya sudah punya angka nyata, sisanya tidak punya pos untuk ditempati
+ * dan dilaporkan di `unassigned`, bukan dibuang diam-diam.
+ *
+ * @param {Array<{dealer, outlet, units}>} rows
+ * @param {Map<string, string[]>} posByDealer  dealer -> kode pos fisiknya
+ * @param {function(string): boolean} isRealOutlet
+ * @return {{units: Map<string, number>, dummy: Set<string>, unassigned: number,
+ *   dealersWithoutPos: Set<string>}}
+ */
+export function posSalesTotals(rows, posByDealer, isRealOutlet) {
+  const perDealer = new Map();
+  (rows || []).forEach((row) => {
+    if (!perDealer.has(row.dealer)) perDealer.set(row.dealer, []);
+    perDealer.get(row.dealer).push(row);
+  });
+  const units = new Map();
+  const dummy = new Set();
+  const dealersWithoutPos = new Set();
+  let unassigned = 0;
+  perDealer.forEach((dealerRows, dealer) => {
+    dealerRows.forEach((row) => {
+      if (isRealOutlet(row.outlet)) units.set(row.outlet, (units.get(row.outlet) || 0) + row.units);
+    });
+    const share = posContributionInDealer(dealerRows, isRealOutlet);
+    if (!(share.unattributed > 0)) return;
+    const posList = posByDealer.get(dealer) || [];
+    const bagian = dummyPosShares(share, posList);
+    if (!bagian.size) {
+      unassigned += share.unattributed;
+      if (!posList.length) dealersWithoutPos.add(dealer);
+      return;
+    }
+    const kode = [...bagian.keys()];
+    const bulat = apportion(kode.map((c) => (bagian.get(c).pct / 100) * share.dealerTotal), share.unattributed);
+    kode.forEach((c, i) => {
+      units.set(c, (units.get(c) || 0) + bulat[i]);
+      dummy.add(c);
+    });
+  });
+  return { units, dummy, unassigned, dealersWithoutPos };
+}
+
 /* ==========================================================================
    TARGET PENJUALAN (2026-10-11)
    ==========================================================================
