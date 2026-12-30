@@ -119,6 +119,21 @@ export function sebarDiPoligon(ring, jumlah, rand) {
 }
 
 /**
+ * Kalimat untuk sakelar titik yang dinyalakan tapi tidak punya satu titik pun, atau null
+ * kalau titiknya ada. Servis dan Pengiriman belum pernah diimpor per 2026-12-20; tanpa
+ * kalimat ini sakelarnya terbaca sebagai rusak.
+ *
+ * @param {Array<{ktp, servis, kirim}>} rows  hitungan titik pada periode dan filter aktif
+ * @param {'ktp'|'servis'|'kirim'} jenis
+ * @return {string|null}
+ */
+export function emptyPointsNotice(rows, jenis) {
+  if ((rows || []).some((row) => Number(row[jenis]) > 0)) return null;
+  const nama = { ktp: 'KTP', servis: 'servis', kirim: 'pengiriman' }[jenis] || jenis;
+  return `Belum ada data ${nama} untuk periode dan filter ini. Titiknya muncul setelah datanya diimpor.`;
+}
+
+/**
  * Ikon kotak kecil, dibuat dari piksel mentah.
  *
  * `docs/FUSION.md` 3.1 meminta titik Servis berbentuk KOTAK, dan `circle` layer
@@ -127,9 +142,8 @@ export function sebarDiPoligon(ring, jumlah, rand) {
  * berkas gambar: aturan proyek melarang aset dari internet, dan menambah berkas biner
  * ke repo untuk 12×12 piksel jelas berlebihan.
  *
- * Tepi putih tipis disengaja, sama seperti titik penjualan dan titik Servis versi
- * lingkaran sebelumnya: tanpa itu kotak merah muda hilang di atas basemap satelit
- * yang ramai.
+ * Tepi tipis berwarna lain disengaja: tanpa itu kotaknya hilang di atas basemap yang
+ * ramai (citra satelit) atau yang terang (kotak kuning di basemap Polos).
  *
  * @param {number} sisi  panjang sisi dalam piksel
  * @param {number[]} isi  warna isian [r, g, b]

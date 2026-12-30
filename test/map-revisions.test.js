@@ -17,7 +17,7 @@ const url = (file) => pathToFileURL(path.join(__dirname, '../frontend/js', file)
   S.map = { getLayer: () => true, setFilter: (id, filter) => { filters[id] = filter; } };
   map.applyMapViewFilter();
   assert.deepEqual(filters['ktp-titik'][1], ['get', 'district']);
-  for (const id of ['kec-warna', 'kec-garis', 'kec-nama', 'ktp-titik', 'servis-titik', 'kirim-titik']) {
+  for (const id of ['kec-warna', 'kec-garis', 'kec-nama', 'kec-status', 'ktp-titik', 'servis-titik', 'kirim-titik']) {
     assert.ok(JSON.stringify(filters[id]).includes('A'), `${id} ikut disaring ring`);
     assert.ok(!JSON.stringify(filters[id]).includes('B'), `${id} tidak menampilkan ring lain`);
   }

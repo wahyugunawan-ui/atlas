@@ -4,23 +4,25 @@
 import {
   ATTRIBUTION, ATTRIBUTION_SATELLITE, BASEMAP_PMTILES, BASEMAP_SATELLITE,
 } from './config.js';
-import { classOf, dealerColor, percentileBreaks, RAMP, COLOR_EMPTY } from './colors.js';
+import { classOf, dealerColor, percentileBreaks, MAP_COLORS, RAMP, COLOR_EMPTY } from './colors.js';
 import {
   $, bbox, diAtasMarker, displayCityName, esc, formatNumber, setTooltipJenis, sumBy, toast,
 } from './dom.js';
 import { fetchDistrictCustomers, fetchTitikPeta } from './api.js';
 import {
-  activeRows, focusDealerSet, fusionFilterPeta, hasScopeFilter, pageFilters, scopeValue,
+  activeRows, dealerRegionInfo, focusDealerSet, fusionFilterPeta, hasScopeFilter, pageFilters, scopeValue,
   mapViewDistricts, rememberNavigation, dealerDistrictOf,
 } from './filters.js';
 import { circle, EMPTY_COLLECTION } from './geo.js';
 import {
-  cincinPerDesa, ikonKotak, pembangkitAcak, sebarDiPoligon, titikPerDesa,
+  cincinPerDesa, emptyPointsNotice, ikonKotak, pembangkitAcak, sebarDiPoligon, titikPerDesa,
 } from './fusion-points.js';
 import { fiturTelusur } from './fusion-alasan.js';
 // Cuma tabel warna+nama golongan (data murni, tanpa DOM) — bukan lingkaran modul.
 import { SEGMENTS } from './fusion-segments.js';
-import { contributionsForRows, relatedDistricts, unitsForRows } from './sales-stats.js';
+import {
+  contributionsForRows, districtStatusLines, relatedDistricts, ringCategoryShort, unitsForRows,
+} from './sales-stats.js';
 // outlets.js TIDAK meng-import berkas ini (ia cuma memakai colors, dom, filters, dan
 // state), jadi impor ini tidak membuat lingkaran modul. Lihat catatan serupa di
 // outlets.js yang memakai window.openDealerDetail justru untuk menghindari lingkaran
@@ -233,7 +235,7 @@ export function addLayers() {
   S.map.addSource('kota', { type: 'geojson', data: S.cityGeo });
   S.map.addLayer({
     id: 'kota-garis', type: 'line', source: 'kota',
-    paint: { 'line-color': '#e2231a', 'line-width': 1.6, 'line-opacity': 0.85 },
+    paint: { 'line-color': MAP_COLORS.cityLine, 'line-width': 1.6, 'line-opacity': 0.85 },
   });
   S.map.addLayer({
     id: 'kota-nama', type: 'symbol', source: 'kota', minzoom: 8,
@@ -251,9 +253,11 @@ export function addLayers() {
      di browser — memperkenalkan API baru yang tidak terverifikasi demi bentuk
      kotak bukan pertukaran yang sepadan. Ketiganya circle layer, dibedakan lewat
      ISIAN dan OUTLINE:
-       KTP    = isian warna dealer, tanpa outline
-       Servis = isian merah muda tetap, kecil       (warna tetap = bukan soal dealer)
-       Kirim  = isian kosong, outline kuning        (kosong-berpinggir beda jelas)
+       KTP    = isian merah (atau warna dealer), tanpa outline
+       Servis = KOTAK kuning, pinggiran cokelat tua (warna tetap = bukan soal dealer)
+       Kirim  = lingkaran hijau "green screen", pinggiran hijau tua
+     Servis dan Kirim berganti warna 2026-12-20 (permintaan tim; dulu merah muda dan
+     kosong-berpinggir kuning). Warnanya di MAP_COLORS, dibaca legenda juga.
      Warna tetap dipakai untuk DEALER pada lapisan KTP; golongan tidak pernah
      memakai warna, sesuai prinsip dua saluran di 3.1. */
   S.map.addSource('ktp', { type: 'geojson', data: EMPTY_COLLECTION });
@@ -275,7 +279,7 @@ export function addLayers() {
   // dalam `S.map.on('load')` (app.js), jadi gaya peta sudah siap dan addImage()
   // aman dipanggil di sini. Dijaga hasImage() kalau suatu hari gayanya dimuat ulang.
   if (!S.map.hasImage('kotak-servis')) {
-    S.map.addImage('kotak-servis', ikonKotak(12, [236, 72, 153], [255, 255, 255]));
+    S.map.addImage('kotak-servis', ikonKotak(12, rgb(MAP_COLORS.service), rgb(MAP_COLORS.serviceLine)));
   }
   S.map.addSource('servis', { type: 'geojson', data: EMPTY_COLLECTION });
   S.map.addLayer({
@@ -300,9 +304,10 @@ export function addLayers() {
     layout: { visibility: 'none' },
     paint: {
       'circle-radius': ['interpolate', ['linear'], ['zoom'], 7, 1.6, 11, 3, 14, 5],
-      'circle-opacity': 0,
-      'circle-stroke-width': 1.2,
-      'circle-stroke-color': '#f59e0b',
+      'circle-color': MAP_COLORS.delivery,
+      'circle-opacity': 0.9,
+      'circle-stroke-width': 1.4,
+      'circle-stroke-color': MAP_COLORS.deliveryLine,
     },
   });
 
@@ -370,6 +375,10 @@ export function addLayers() {
 
      Lingkaran ambangnya terpisah dari milik pos/dealer karena pusatnya berbeda
      (titik KTP mesin itu, bukan pos) dan keduanya boleh tampil bersamaan. */
+  // Tulisan di atas titik massal: angka status yang tertimpa titik merah tidak terbaca.
+  // Urutan terakhir = paling atas = paling dulu dapat tempat (status, lalu nama kec., lalu kota).
+  ['kec-status', 'kec-nama', 'kota-nama'].forEach((id) => S.map.moveLayer(id));
+
   S.map.addSource('telusur', { type: 'geojson', data: EMPTY_COLLECTION });
   S.map.addSource('telusur-lingkaran', { type: 'geojson', data: EMPTY_COLLECTION });
 
@@ -461,7 +470,7 @@ export function hapusTelusurDiPeta() {
 const BENIH_TITIK = { ktp: 991, servis: 20260917, kirim: 4242 };
 
 /** Warna titik penjualan bila "Titik Berwarna" mati: semuanya merah. */
-const TITIK_POLOS = '#dc2626';
+const TITIK_POLOS = MAP_COLORS.ktp;
 const titikWarna = () => (S.coloredPoints ? ['get', 'warna'] : TITIK_POLOS);
 
 /** Saklar "Titik Berwarna" di Opsi Peta (mati bawaan). Nyala = warna per dealer. */
@@ -472,6 +481,9 @@ export function setColoredPoints() {
     S.map.setPaintProperty('ktp-titik', 'circle-color', titikWarna());
   }
 }
+
+/** '#rrggbb' -> [r, g, b], bentuk yang diminta ikonKotak(). */
+const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
 
 const LAYER_TITIK = { ktp: 'ktp-titik', servis: 'servis-titik', kirim: 'kirim-titik' };
 
@@ -506,6 +518,7 @@ async function muatTitikFusi() {
     S.fusionPointsLoading = false;
   }
   redrawMap();
+  beriTahuTitikKosong();
 }
 
 /**
@@ -860,9 +873,30 @@ function bangunTitikFusi(jenis) {
   return data.cache[jenis];
 }
 
-/** Toggle tiga titik sumber. Memuat data saat pertama dibutuhkan. */
-export function toggleFusionPoints() {
+/** Jenis titik yang baru dinyalakan dan belum diberi tahu bila datanya ternyata kosong. */
+let titikDinyalakan = null;
+
+/**
+ * Toggle tiga titik sumber. Memuat data saat pertama dibutuhkan.
+ * @param {'ktp'|'servis'|'kirim'} jenis  sakelar yang baru ditekan
+ */
+export function toggleFusionPoints(jenis) {
+  titikDinyalakan = jenis && $(`opt-titik-${jenis}`) && $(`opt-titik-${jenis}`).checked ? jenis : null;
   redrawMap();
+  beriTahuTitikKosong();
+}
+
+/**
+ * Sakelar yang dinyalakan tanpa satu titik pun muncul terbaca sebagai rusak. Dikatakan
+ * SEKALI, sesudah datanya benar-benar ada (bukan selagi masih dimuat, bukan waktu gagal:
+ * muatTitikFusi() sudah mengatakannya sendiri).
+ */
+function beriTahuTitikKosong() {
+  const data = S.fusionPoints;
+  if (!titikDinyalakan || !data || data.tanda !== tandaSaringPeta()) return;
+  const pesan = data.galat ? null : emptyPointsNotice(data.rows, titikDinyalakan);
+  titikDinyalakan = null;
+  if (pesan) toast(pesan);
 }
 
 /* --- meminjamkan peta ke halaman Confidence Fusion ---------------------------
@@ -915,6 +949,12 @@ export function kembalikanPeta() {
 
 let kecamatanSiap = false;
 
+/** Zoom terjauh nama kecamatan tampil, dan zoom terjauh selama label status menyala. */
+const ZOOM_NAMA = 8.5;
+const ZOOM_STATUS = 6;
+/** Di bawah zoom ini kebanyakan label masih saling menutupi, jadi diberi tahu cara melihatnya. */
+const ZOOM_STATUS_TERBACA = 9.5;
+
 export const districtsLoaded = () => kecamatanSiap;
 
 /**
@@ -940,7 +980,7 @@ function addDistrictLayers() {
   });
   S.map.addLayer({
     id: 'kec-garis', type: 'line', source: 'kec',
-    paint: { 'line-color': '#ffffff', 'line-width': 0.9, 'line-opacity': 0.8 },
+    paint: { 'line-color': MAP_COLORS.districtLine, 'line-width': 0.9, 'line-opacity': 0.8 },
   });
   // Kecamatan KOSONG (nol penjualan pada filter aktif) tidak berisi warna dan garisnya
   // ABU-ABU, bukan putih (2026-10-11). Lapisan tersendiri di atas kec-garis, bukan
@@ -950,17 +990,33 @@ function addDistrictLayers() {
   S.map.addLayer({
     id: 'kec-garis-kosong', type: 'line', source: 'kec',
     paint: {
-      'line-color': '#94a3b8', 'line-width': 1,
+      'line-color': MAP_COLORS.emptyDistrictLine, 'line-width': 1,
       'line-opacity': ['case', ['boolean', ['feature-state', 'kosong'], false], 1, 0],
     },
   });
   S.map.addLayer({
     id: 'kec-terpilih', type: 'line', source: 'kec',
     filter: ['==', ['get', 'kode'], ''],
-    paint: { 'line-color': '#0b2f6b', 'line-width': 2.5 },
+    paint: { 'line-color': MAP_COLORS.selectedLine, 'line-width': 2.5 },
+  });
+  // Label status ring + unit (tombol mata, 2026-12-20). Dipasang SEBELUM kec-nama: MapLibre
+  // memberi tempat label mulai dari lapisan teratas, jadi nama kecamatan selalu menang dan
+  // yang disembunyikan waktu berdesakan adalah statusnya. Isi teksnya diisi gambarStatusKecamatan().
+  S.map.addLayer({
+    id: 'kec-status', type: 'symbol', source: 'kec', minzoom: ZOOM_STATUS,
+    layout: {
+      visibility: 'none',
+      'text-field': '', 'text-font': ['Noto Sans Regular'],
+      'text-size': ['interpolate', ['linear'], ['zoom'], 6, 9.5, 10, 11.5, 13, 14],
+      // 1,1 em = tepat di bawah kotak tabrakan nama kecamatan (11 px). Lebih dekat dari itu
+      // statusnya selalu kalah dari nama kecamatannya SENDIRI dan tidak pernah tampil.
+      'text-anchor': 'top', 'text-offset': [0, 1.1], 'text-line-height': 1.15,
+      'text-padding': 1, 'text-max-width': 30, 'text-allow-overlap': false,
+    },
+    paint: { 'text-color': MAP_COLORS.status, 'text-halo-color': '#1c1917', 'text-halo-width': 1.5 },
   });
   S.map.addLayer({
-    id: 'kec-nama', type: 'symbol', source: 'kec', minzoom: 8.5,
+    id: 'kec-nama', type: 'symbol', source: 'kec', minzoom: ZOOM_NAMA,
     layout: {
       'text-field': ['get', 'nama'], 'text-font': ['Noto Sans Regular'],
       'text-size': 11, 'text-allow-overlap': false,
@@ -996,12 +1052,10 @@ function addDistrictLayers() {
    dulu dipakai bergantian antara mode lihat dan mode edit ring per kelurahan.
    ========================================================================== */
 
-/** Warna tiap ring dealer — sama dengan RING_COLORS di rings.js. */
-const RING_WARNA = { 1: '#0b2f6b', 2: '#3b6fc4', 3: '#93b4e6' };
-/** Warna tiap jenis Kec. Tercover pos — sama dengan COVERAGE_COLORS di rings.js. */
-const COVERAGE_WARNA = { 1: '#0891b2', 2: '#ca8a04' };
-/** Warna sorotan "Lokasi" — netral, beda dari kedua keluarga warna di atas. */
-const LOKASI_WARNA = '#0f172a';
+/** Warna sorotan ring dealer dan Kec. Tercover pos: MAP_COLORS, sama dengan legenda. */
+const RING_WARNA = MAP_COLORS.ring;
+const COVERAGE_WARNA = MAP_COLORS.coverage;
+const LOKASI_WARNA = MAP_COLORS.home;
 
 /**
  * Warnai kecamatan menurut draft, atau matikan sorotan sama sekali (draft null).
@@ -1077,7 +1131,7 @@ export function paintGroupView() {
     } else if (value === 'others' || value === 'violation') {
       // Dari klik baris Detail ring di panel: kecamatan yang sama dengan mapViewDistricts().
       kodeCocok = [...(mapViewDistricts() || [])];
-      warna = value === 'violation' ? '#dc2626' : '#64748b';
+      warna = value === 'violation' ? MAP_COLORS.violation : MAP_COLORS.others;
     }
   } else if (mode === 'pos-coverage' && scopeValue('pos') !== 'ALL') {
     const outlet = S.outletByCode[scopeValue('pos')] || {};
@@ -1261,7 +1315,7 @@ export function applyMapViewFilter() {
   });
   let borders = editing ? null : kecTerkait;
   if (codes) borders = new Set([...codes].filter((code) => !borders || borders.has(code)));
-  ['kec-garis', 'kec-garis-kosong', 'kec-nama'].forEach((id) => {
+  ['kec-garis', 'kec-garis-kosong', 'kec-nama', 'kec-status'].forEach((id) => {
     if (S.map.getLayer(id)) S.map.setFilter(id, expression(borders, 'kode'));
   });
   ['ktp-titik', 'servis-titik', 'kirim-titik'].forEach((id) => {
@@ -1323,9 +1377,69 @@ function terapkanBatasKecamatan() {
       ? ['in', ['get', 'kode'], ['literal', [...kecTerkait]]]
       : ['==', ['get', 'kode'], ''];
   }
-  ['kec-garis', 'kec-garis-kosong', 'kec-nama'].forEach((id) => {
+  ['kec-garis', 'kec-garis-kosong', 'kec-nama', 'kec-status'].forEach((id) => {
     if (S.map.getLayer(id)) S.map.setFilter(id, filter);
   });
+}
+
+/**
+ * Tombol mata + angka di sebelah Legenda: tampilkan/sembunyikan label status ring dan jumlah
+ * unit di bawah nama kecamatan. Hanya menggambar ulang peta, tidak menggeser atau memperbesar.
+ */
+export function toggleDistrictStatus() {
+  S.districtStatus = !S.districtStatus;
+  const tombol = $('btn-status-kec');
+  if (tombol) {
+    const teks = `${S.districtStatus ? 'Sembunyikan' : 'Tampilkan'} status ring dan jumlah unit di tiap kecamatan`;
+    tombol.setAttribute('aria-pressed', String(S.districtStatus));
+    tombol.setAttribute('aria-label', teks);
+    tombol.title = teks;
+    tombol.querySelector('i').className = `ph-fill ${S.districtStatus ? 'ph-eye' : 'ph-eye-slash'}`;
+  }
+  redrawMap();
+  if (S.districtStatus && S.layersReady && S.map.getZoom() < ZOOM_STATUS_TERBACA) {
+    toast('Perbesar peta untuk melihat status semua kecamatan; label yang berdesakan disembunyikan dulu.');
+  }
+}
+
+/** Teks label status per kecamatan: {kode: "Ring 1 · 35 unit"}; lihat districtStatusLines(). */
+export function districtStatusText(rows, dealerCode) {
+  const lines = districtStatusLines(rows, dealerCode,
+    (code) => ({ ringMap: S.dealerRings[code], info: dealerRegionInfo(code) }));
+  return Object.fromEntries([...lines].map(([district, isi]) => [district,
+    isi.map((l) => `${ringCategoryShort(l.category)} · ${formatNumber(l.units)} unit`).join('\n')]));
+}
+
+/** Teks yang terakhir dikirim ke peta: menyusun ulang label hanya bila isinya berubah. */
+let statusTerpasang = null;
+
+function gambarStatusKecamatan() {
+  if (!S.map.getLayer('kec-status')) return;
+  const nyala = Boolean(S.districtStatus);
+  S.map.setLayoutProperty('kec-status', 'visibility', nyala ? 'visible' : 'none');
+  // Nama ikut muncul dari zoom yang sama, supaya status tidak berdiri tanpa nama kecamatannya.
+  S.map.setLayerZoomRange('kec-nama', nyala ? ZOOM_STATUS : ZOOM_NAMA, 24);
+  if (!nyala) {
+    S.map.setLayoutProperty('kec-nama', 'symbol-sort-key', undefined);
+    statusTerpasang = null;
+    return;
+  }
+
+  const pos = scopeValue('pos');
+  const dealer = pos !== 'ALL' ? (S.outletByCode[pos] || {}).dealerCode : scopeValue('dealer');
+  const teks = districtStatusText(activeRows(), dealer && dealer !== 'ALL' ? dealer : null);
+  const kunci = JSON.stringify(teks);
+  if (kunci === statusTerpasang) return;
+  statusTerpasang = kunci;
+  // Ekspresi, bukan feature-state: text-field tidak bisa membaca feature-state.
+  S.map.setLayoutProperty('kec-status', 'text-field',
+    ['coalesce', ['get', ['get', 'kode'], ['literal', teks]], '']);
+  // Waktu berdesakan, kecamatan berunit terbanyak yang lebih dulu dapat tempat. Nama dan
+  // statusnya diurutkan sama, supaya yang lolos berpasangan.
+  const unit = {};
+  activeRows().forEach((r) => { unit[r.district] = (unit[r.district] || 0) - r.units; });
+  ['kec-status', 'kec-nama'].forEach((id) => S.map.setLayoutProperty(id, 'symbol-sort-key',
+    ['coalesce', ['get', ['get', 'kode'], ['literal', unit]], 0]));
 }
 
 /** Saklar "Status Kelompok Relatif" di Opsi Peta (nyala bawaan). Mati = peta dalam unit. */
@@ -1410,6 +1524,8 @@ export function redrawMap() {
       }
     });
   }
+
+  gambarStatusKecamatan();
 
   // Blok kontekstual Ring Dealer / Kec. Tercover + sorotannya ikut ruang lingkup —
   // dipanggil di sini supaya ganti dealer/pos otomatis menampilkan/menyembunyikan
@@ -1529,6 +1645,18 @@ export function toggleFullscreen(force) {
 }
 
 /**
+ * Jarak tepi waktu peta dipaskan. Layar penuh memakai 90 px, yang benar selama petanya
+ * setinggi layar; sejak tabel ring di bawahnya bisa dibuka (2026-12-20) tinggi peta bisa
+ * tinggal 320 px, dan 2 × 90 px menyisakan kurang dari separuhnya untuk isi. Karena itu
+ * jaraknya paling banyak sepersepuluh tinggi peta, kecuali sisi atas yang berisi tombol.
+ */
+export function fitPadding(height, fullscreen) {
+  if (!fullscreen) return 50;
+  const tepi = Math.min(90, Math.max(24, Math.round(height * 0.1)));
+  return { top: Math.min(90, Math.max(tepi, Math.round(height * 0.2))), right: tepi, bottom: tepi, left: tepi };
+}
+
+/**
  * Bawa peta ke data yang SEDANG TAMPIL, bukan selalu ke seluruh wilayah.
  *
  * Kalau satu pos dipilih, yang dipas-kan adalah pos itu beserta seluruh kecamatan yang
@@ -1545,6 +1673,10 @@ export function toggleFullscreen(force) {
  *   menoast di SETIAP render otomatis, bukan cuma sekali waktu ditekan manual).
  */
 export function fitToScope(auto) {
+  // Kotak ringkasan di bawah peta bisa baru saja berganti tinggi di render yang SAMA, dan
+  // MapLibre masih memegang ukuran kanvas lama sampai ResizeObserver jalan. Tanpa baris ini
+  // kotak pasnya dihitung untuk peta yang lebih tinggi, dan separuh dealernya di luar layar.
+  if (S.map.resize) S.map.resize();
   const points = [];
   const view = mapViewDistricts();
   const perDistrict = sumBy(activeRows(), 'district');
@@ -1600,6 +1732,6 @@ export function fitToScope(auto) {
   // index.html) — jarak "mekanisme fit" cukup angka tetap seperti sebelumnya,
   // panel kiri/kanan/atas/bawah sudah otomatis tidak menutupi kotak peta lagi.
   S.map.fitBounds([[minX, minY], [maxX, maxY]],
-    { padding: S.fullscreen ? 90 : 50, duration: auto ? 900 : 700, maxZoom: 13 });
+    { padding: fitPadding($('map') ? $('map').clientHeight : 0, S.fullscreen), duration: auto ? 900 : 700, maxZoom: 13 });
 }
 

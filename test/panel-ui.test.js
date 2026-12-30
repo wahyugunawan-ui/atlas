@@ -17,7 +17,7 @@ global.ApexCharts = class { constructor(el, options) { chart = options; } render
 
 (async () => {
   const { S, makeFilter } = await import(url('state.js'));
-  const { pageFilters, activeRows } = await import(url('filters.js'));
+  const { pageFilters } = await import(url('filters.js'));
   const tables = await import(url('tables.js'));
   const render = await import(url('render.js'));
   Object.assign(pageFilters(), makeFilter());
@@ -59,17 +59,17 @@ global.ApexCharts = class { constructor(el, options) { chart = options; } render
   assert.match(elements.kelurahanDetailList.innerHTML, /90[,.]00%/);
   assert.match(elements.kelurahanDetailList.innerHTML, /10[,.]00%/);
   assert.match(elements.kelurahanDetailList.innerHTML, /Pelanggaran Wilayah/);
-  render.renderTopSummary(S.sales);
-  assert.match(elements['ringkas-utama'].innerHTML, /Kabupaten X/);
+  render.renderTopSummary();
+  assert.match(elements['ringkas-utama'].innerHTML, /Kontribusi dealer ke X /, 'panel kabupaten: tabel ring dealer kabupaten itu');
   tables.openDistrictDetail('A');
   // openDistrictDetail mengisi Kec. = A, jadi activeRows() hanya memuat kecamatan A. Ringkasan
   // atas tetap harus memakai penyebut seluruh kabupaten, bukan 100% palsu.
   assert.equal(pageFilters().districtCode, 'A', 'klik kecamatan tidak mengisi Kec.');
-  render.renderTopSummary(activeRows());
+  render.renderTopSummary();
   assert.match(elements['ringkas-utama'].innerHTML, /25[,.]00%/, 'penyebut ringkasan atas hanya kecamatan itu');
   const salesTersimpan = S.sales;
   S.sales = []; // tanpa penjualan sama sekali: penyebut kontribusi nol
-  render.renderTopSummary([]);
+  render.renderTopSummary();
   S.sales = salesTersimpan;
   assert.match(elements['ringkas-utama'].innerHTML, /Data belum tersedia/, 'tanpa pembagi tidak boleh mengklaim kontribusi nol');
   console.log('OK panel-ui — judul tanpa kode, kontribusi %, daftar dealer+Detail ring, nama ter-escape, summary mengikuti panel');

@@ -124,8 +124,34 @@
      itu terbuka, jadi ikut bergeser ke kanan panelnya. Di layar penuh panel rincian jadi
      kolom grid sendiri di luar kotak peta, jadi legenda tetap di tempat biasa. Kelasnya
      dipasang showPanel()/closeDistrictDetail() di tables.js. */
-  #map-shell.panel-terbuka #legend-card { left: 26.5rem !important; }
-  #map-shell.penuh.panel-terbuka #legend-card { left: 7.75rem !important; }
+  #map-shell.panel-terbuka #legend-baris { left: 26.5rem !important; }
+  #map-shell.penuh.panel-terbuka #legend-baris { left: 7.75rem !important; }
+  /* Isi legenda tiga kolom (2026-12-20): isinya sekarang seluruh lambang peta, dan satu kolom
+     setinggi itu menutupi peta dari atas ke bawah. #legend-baris setinggi kotak peta di bawah
+     tombol-tombol atasnya, jadi kartu yang dibuka tidak pernah keluar dari peta (peta menciut
+     waktu baris dealer dibuka); sisanya digulir di dalam kartu. Kotak kosongnya tembus klik. */
+  #legend-baris { pointer-events: none; }
+  #legend-baris > * { pointer-events: auto; }
+  #map-shell #legend-card { max-height: 100%; overflow-y: auto; }
+  #legend { display: grid; grid-template-columns: repeat(3, max-content); column-gap: 22px; }
+  .lg-judul { font-size: 9.5px; font-weight: 800; text-transform: uppercase; letter-spacing: .04em;
+    color: #94a3b8; margin: 6px 0 2px; }
+  #legend > div > .lg-judul:first-child { margin-top: 2px; }
+  .lg-baris { display: flex; align-items: center; gap: 7px; font-size: 11px; font-weight: 600;
+    color: #475569; line-height: 16px; white-space: nowrap; }
+  .lg-lambang { width: 16px; height: 14px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; }
+  .lg-catatan { font-size: 10px; line-height: 1.35; color: #94a3b8; max-width: 13rem; margin-top: 4px; }
+  /* Lambang yang sakelarnya sedang mati ditampilkan redup, dibaca langsung dari sakelarnya. */
+  #map-shell:has(#opt-titik-ktp:not(:checked)) .lg-ktp,
+  #map-shell:has(#opt-titik-servis:not(:checked)) .lg-servis,
+  #map-shell:has(#opt-titik-kirim:not(:checked)) .lg-kirim,
+  #map-shell:has(#opt-titik-dealer:not(:checked)) .lg-dealer,
+  #map-shell:has(#opt-titik-pos:not(:checked)) .lg-pos,
+  #map-shell:has(#opt-kecamatan:not(:checked)) .lg-batas-kec,
+  #map-shell:has(#opt-kota:not(:checked)) .lg-batas-kab { opacity: .38; }
+  #map-shell:has(#opt-titik-berwarna:checked) .lg-ktp .lg-lambang > span {
+    background: conic-gradient(#e11d48, #f59e0b, #10b981, #2563eb, #9333ea, #e11d48) !important; }
+  #btn-status-kec[aria-pressed="true"] { background: var(--astra-navy); color: #fbbf24; }
   /* Panel telusur Nomor Mesin: pola yang SAMA dengan panel geser kelurahan di atas
      (docs/FUSION.md 3.4 menyebut "panel geser yang sudah ada" sebagai polanya), tapi
      elemen sendiri — yang di atas tinggal di dalam kotak peta, sedangkan yang ini di
@@ -187,10 +213,10 @@
      dibatalkan — lihat DECISIONS.md, dianggap belum sesuai acuan tata letak yang
      diminta). Sekarang grid tetap 3 kolom x 3 baris: baris atas bilah filter
      (selebar penuh), baris tengah kiri/kanan panel + tengah peta, baris bawah
-     strip info dealer (lebar cuma sekolom peta, TETAP tinggi 130px — tidak lagi
-     menyesuaikan isi). Kolom kiri & kanan "menyatu" dua baris karena
-     grid-template-areas mengulang nama yang sama di baris map & bottom, sehingga
-     jadi satu kolom tinggi penuh — persis acuan yang diberikan.
+     kotak ringkasan (tabel ring dealer, lebar sekolom peta). Kolom kiri "menyatu" dua
+     baris karena grid-template-areas mengulang nama yang sama di baris map & ringkas.
+     Strip info dealer di dasar layar (#fs-kartu) dihapus 2026-12-20: tabel ring di atasnya
+     sudah memuat dealer terpilih.
 
      `bg-white`/`border`/`shadow-sm` milik #map-shell (tampilan normal, dipakai
      waktu peta masih jadi kartu di halaman) SENGAJA dilepas di sini — tanpa ini
@@ -199,14 +225,12 @@
     background: #0b1220; box-shadow: none; border: none;
     display: grid; padding: 12px; gap: 12px;
     grid-template-columns: 320px 1fr;
-    grid-template-rows: auto 1fr auto auto;
-    grid-template-areas: "topbar topbar" "left map" "left ringkas" "left bottom"; }
-  /* Tanpa kartu dealer/pos: baris bawah dibuang sekalian (barisnya kosong tetap membawa
-     jarak grid), supaya kartu ringkasan menempel sampai dasar panel kiri. */
-  #map-shell.penuh:has(#fs-kartu.hidden) { grid-template-rows: auto 1fr auto;
+    grid-template-rows: auto minmax(240px, 1fr) auto;
     grid-template-areas: "topbar topbar" "left map" "left ringkas"; }
   #map-shell.penuh .hanya-penuh { display: block; }
-  #map-shell.penuh #map { grid-area: map; height: auto; width: auto; border-radius: 12px; }
+  /* min-height 0: peta yang mengalah, bukan tabel di bawahnya. Dengan min-height 460px milik
+     .map-container, di layar laptop 125% baris Grand Total terdorong keluar layar. */
+  #map-shell.penuh #map { grid-area: map; height: auto; width: auto; min-height: 0; border-radius: 12px; }
   /* Tombol Fit/Edit ring/Layar penuh dan lapisan ring-bar/mapError TETAP posisi
      `absolute` (kelas Tailwind top-6/left-6/dst tidak disentuh) — cukup diberi
      grid-area yang sama dengan peta. Aturan CSS Grid: item absolute yang punya
@@ -215,13 +239,13 @@
      seperti sebelum grid ini ada. Ini "tombol yang dipindahkan" yang diminta. */
   #map-shell.penuh #map-top-buttons, #map-shell.penuh #ring-bar,
   #map-shell.penuh #mapError, #map-shell.penuh #btn-opsi-peta,
-  #map-shell.penuh #opsi-peta-panel, #map-shell.penuh #legend-card,
+  #map-shell.penuh #opsi-peta-panel, #map-shell.penuh #legend-baris,
   #map-shell.penuh #konteks-peta { grid-area: map; }
   /* Panel kiri/kanan/atas/bawah bukan lagi lapisan melayang (position:absolute) —
      jadi kolom/baris grid sungguhan, lebar-tingginya ikut kolom/barisnya. Kelas
      Tailwind w-80/w-60/top-20/dst di HTML-nya sengaja dibiarkan, tidak berpengaruh
      lagi begitu position:static (tidak perlu dihapus, cuma jadi tidak aktif). */
-  /* Sejak 2026-09-14 malam: #fs-filter-host dan #fs-kartu dibersihkan
+  /* Sejak 2026-09-14 malam: #fs-filter-host dibersihkan
      LANGSUNG di HTML-nya dari kelas Tailwind usang peninggalan desain
      "melayang di tengah" (`absolute`, `top-6`/`bottom-6`, `left-1/2`,
      `-translate-x-1/2`) — dua putaran sebelumnya cuma MENIMPA kelas itu
@@ -245,20 +269,12 @@
      mode biasa. Padding dipadatkan supaya opsi yang sama tetap muat tanpa digulir. */
   #map-shell.penuh #opsi-peta-panel { padding: 10px; }
   #map-shell.penuh #opsi-peta-panel .toggle-row { padding: 1px 2px; }
-  /* Strip info dealer: sejak kartu ringkasnya jadi 2 baris (bukan 1 baris + gulir
-     horizontal), 130px menyisakan banyak ruang kosong atas-bawah — dipersempit ke
-     100px, lebih pas untuk tinggi konten 2 barisnya. Melebar PERSIS sekolom peta
-     (grid-area "bottom" ada di kolom yang sama dengan "map") — dari batas panel
-     kiri sampai batas panel kanan. Isinya sendiri (dealerCardHtml() compact,
-     render.js) sudah 2 baris ramping. */
-  #map-shell.penuh #fs-kartu { grid-area: bottom; width: 100%; height: 100px;
-    padding: 6px 14px; display: flex; align-items: center; }
-  /* Block summary BARU, ditambah di atas strip info dealer/pos (permintaan user):
-     lebar sama persis (kolom "map" yang sama), isinya SAMA dengan #ringkas-utama
-     yang muncul di atas peta mode biasa — renderTopSummary() (render.js) menulis
-     ke dua elemen sekaligus. Baris "auto": tingginya ikut konten (satu baris pil
-     ringkasan), bukan angka tetap seperti strip dealer di bawahnya. */
-  #map-shell.penuh #fs-ringkas-utama { grid-area: ringkas; width: 100%; padding: 8px 14px; }
+  /* Kotak ringkasan di bawah peta, isinya SAMA dengan #ringkas-utama di atas peta mode biasa:
+     renderTopSummary() (render.js) menulis ke dua elemen sekaligus. Tabelnya menggulir di
+     dalam .rt-strip; kotak ini sendiri tidak boleh ikut menggulir (dua scrollbar bertumpuk,
+     dan baris Grand Total tersembunyi di balik yang luar). */
+  #map-shell.penuh #fs-ringkas-utama { grid-area: ringkas; width: 100%; min-width: 0; padding: 8px 14px;
+    overflow: visible; }
   /* Rincian dealer/kelurahan (SELALU ada di dua mode, bukan .hanya-penuh) tetap
      position:absolute + animasi geser transform yang sudah ada — grid-area saja
      yang ditambah supaya "kotak konteks" absolute-nya jadi kolom kiri grid ini,
@@ -269,11 +285,9 @@
   .hanya-penuh { display: none; }
   /* Panel kiri layar penuh hanya summary Kabupaten/Kecamatan (2026-11-04). Analisis Performa
      Pos / Statistik Ring tidak lagi di kolom kiri; tanpa panel, kolom kiri dibuang dan peta
-     melebar. Spesifisitas sengaja lebih tinggi dari aturan :has(#fs-kartu.hidden) di atas. */
+     melebar. */
   #map-shell.penuh #fs-kiri-panel { display: none; }
   #map-shell.penuh:not(.panel-terbuka) { grid-template-columns: 1fr;
-    grid-template-areas: "topbar" "map" "ringkas" "bottom"; }
-  #map-shell.penuh:not(.panel-terbuka):has(#fs-kartu.hidden) { grid-template-columns: 1fr;
     grid-template-areas: "topbar" "map" "ringkas"; }
   /* Garis warna tebal di atas tiap block panel kiri dan bawah peta: tiap jenis punya warna
      sendiri supaya block mudah dibedakan sekali lihat. */
@@ -281,7 +295,6 @@
   #kelurahanDetailPanel.blok-kec { border-top: 5px solid #0d9488; }
   #kelurahanDetailPanel.blok-dealer { border-top: 5px solid #7c3aed; }
   #kartu-ringkas-utama, #fs-ringkas-utama { border-top: 5px solid #d97706; }
-  #fs-kartu { border-top: 5px solid #e11d48 !important; }
   [id="kartu-performa"] { border-top: 5px solid #2563eb; }
   #panel-ring-stats-group { border-top: 5px solid #9333ea; }
   .dealer-detail > summary::-webkit-details-marker, .ring-baris > summary::-webkit-details-marker { display: none; }
@@ -302,12 +315,12 @@
   @media (max-width: 900px) {
     #map-shell.penuh {
       grid-template-columns: 1fr;
-      grid-template-rows: auto minmax(280px, 45vh) auto auto auto;
-      grid-template-areas: "topbar" "map" "left" "ringkas" "bottom";
+      grid-template-rows: auto minmax(280px, 45vh) auto auto;
+      grid-template-areas: "topbar" "map" "left" "ringkas";
       overflow-y: auto;
     }
     #map-shell.penuh #fs-kiri-panel { height: auto; max-height: 50vh; }
-    #map-shell.penuh #fs-kartu { height: auto; }
+    #legend { grid-template-columns: max-content; }
   }
 
   .marker-outlet.abu { background: #b8bcc4 !important; box-shadow: 0 1px 3px rgba(0,0,0,.2); }
@@ -448,7 +461,6 @@
     color: #475569; cursor: pointer; transition: background .15s; }
   .chip-pos:hover { background: #e2e8f0; }
   .chip-pos .n { color: #94a3b8; font-family: 'JetBrains Mono', monospace; }
-  #fs-kartu .chip-pos { flex-shrink: 0; }
 
   /* Tabel ringkas "Dealer dan Kontribusi" di panel kiri (tables.js dealerTableHtml, 2026-12-18).
      Sorotan dealer terpilih dipasang di sel, bukan baris: padding pada <tr> tidak berlaku. */
@@ -502,23 +514,33 @@
   .rt-tabel .rt-kosong { text-align: center; color: #94a3b8; padding: 28px; }
   .rt-panah { font-size: 10px; color: #94a3b8; }
   .rt-panah.rt-aktif { color: #0b2f6b; }
-  /* Strip ringkasan atas saat dealer dipilih (ringStripHtml, 2026-12-18): tabel yang sama,
-     dipadatkan. Tinggi dikunci JS ke kepala + 3 baris + Grand Total; 168px cuma cadangan
-     sebelum diukur. Baris lain disamarkan supaya mata langsung ke baris dealer terpilih. */
-  .rt-strip { max-height: 168px; overflow: auto; border: 1px solid #e2e8f0; border-radius: 10px; }
+  /* Kotak ringkasan = tabel ring dealer yang dipadatkan (ringStripHtml, 2026-12-18 dan
+     2026-12-20). Tinggi diatur JS: kepala + 5 baris + Grand Total, atau 45% layar selama satu
+     dealer dibuka; 220px cuma cadangan sebelum diukur. */
+  .rt-strip { max-height: 220px; overflow: auto; border: 1px solid #e2e8f0; border-radius: 10px; }
   .rt-ringkas { font-size: 11px; }
-  .rt-ringkas th, .rt-ringkas td { padding: 4px 7px; }
-  .rt-ringkas thead th { height: 24px; font-size: 9.5px; cursor: default; }
+  .rt-ringkas th, .rt-ringkas td { padding: 4px 5px; }
+  .rt-ringkas th .gap-1 { gap: 1px; }
+  .rt-ringkas thead th { height: 24px; font-size: 9.5px; }
+  .rt-ringkas thead th.rt-kode, .rt-ringkas thead th.rt-nama { cursor: default; }
   .rt-ringkas thead tr.rt-baris2 th { top: 24px; }
-  .rt-ringkas .rt-kode { width: 88px; min-width: 88px; max-width: 88px; }
-  .rt-ringkas .rt-nama { left: 88px; min-width: 190px; max-width: 190px; white-space: nowrap;
+  .rt-ringkas .rt-kode { width: 88px; min-width: 88px; max-width: 88px; white-space: nowrap; }
+  .rt-ringkas .rt-nama { left: 88px; min-width: 200px; max-width: 200px; white-space: nowrap;
     overflow: hidden; text-overflow: ellipsis; }
-  .rt-ringkas td.rt-nama span { font-weight: 800; }
-  .rt-ringkas tbody tr { cursor: pointer; }
-  .rt-ringkas tbody tr.rt-fokus { cursor: default; }
-  .rt-ringkas tbody tr:not(.rt-fokus) td, .rt-ringkas tbody tr:not(.rt-fokus) td span {
-    color: #c3cad5 !important; font-weight: 500; }
-  .rt-ringkas tbody tr:not(.rt-fokus):hover td, .rt-ringkas tbody tr:not(.rt-fokus):hover td span {
+  .rt-ringkas td.rt-nama span, .rt-ringkas td.rt-nama button { font-weight: 800; }
+  .rt-ringkas td.rt-nama button { max-width: 100%; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }
+  .rt-ringkas .rt-buka { display: inline-flex; width: 16px; height: 16px; margin-right: 3px; align-items: center;
+    justify-content: center; border-radius: 4px; color: #475569; vertical-align: -3px; }
+  .rt-ringkas button.rt-buka:hover { background: #e2e8f0; color: #0b2f6b; }
+  .rt-ringkas tbody tr[data-rt-buka] { cursor: pointer; }
+  .rt-tabel thead th.rt-urut { color: #0b2f6b; background: #dbeafe !important; }
+  /* Samar hanya bila ada dealer terpilih. Baris yang sedang dibuka tidak ikut disamarkan:
+     orang membukanya justru untuk dibaca. */
+  .rt-ada-fokus tbody tr:not(.rt-fokus):not(.rt-terbuka):not(.rt-kec) td,
+  .rt-ada-fokus tbody tr:not(.rt-fokus):not(.rt-terbuka):not(.rt-kec) td button {
+    color: #b6bfcc !important; font-weight: 500; }
+  .rt-ada-fokus tbody tr:not(.rt-fokus):not(.rt-terbuka):not(.rt-kec):hover td,
+  .rt-ada-fokus tbody tr:not(.rt-fokus):not(.rt-terbuka):not(.rt-kec):hover td button {
     color: #475569 !important; }
   .rt-ringkas tbody tr.rt-fokus td, .rt-ringkas tbody tr.rt-fokus td.rt-pct, .rt-ringkas tbody tr.rt-fokus:hover td {
     background: #fff7ed; font-weight: 800; border-bottom-color: #fdba74; box-shadow: inset 0 1px 0 #fdba74; }
@@ -526,6 +548,19 @@
      lain karena tinggi strip dihitung dari baris itu. */
   .rt-ringkas tbody tr.rt-fokus td.rt-kode { box-shadow: inset 4px 0 0 #d97706, inset 0 1px 0 #fdba74; }
   .rt-ringkas tbody tr.rt-fokus td.rt-klik:hover { background: #e0e7ff; }
+  /* Dealer yang dibuka menempel di bawah kepala tabel selama kecamatannya digulir; .rt-lepas
+     dipasang JS begitu kecamatan terakhirnya lewat (lepasBarisTerbuka di ring-table.js). */
+  .rt-ringkas tbody tr.rt-terbuka td { position: sticky; top: 48px; z-index: 1; font-weight: 800; }
+  .rt-ringkas tbody tr.rt-terbuka:not(.rt-fokus) td { background: #eef4ff; border-bottom-color: #bfdbfe; }
+  .rt-ringkas tbody tr.rt-terbuka td.rt-kode, .rt-ringkas tbody tr.rt-terbuka td.rt-nama { z-index: 2; }
+  .rt-strip.rt-lepas tr.rt-terbuka td { top: auto; }
+  .rt-ringkas tbody tr.rt-kec td { background: #fbfdff; color: #475569; padding-top: 3px; padding-bottom: 3px; }
+  .rt-ringkas tbody tr.rt-kec:hover td { background: #f1f5f9; }
+  .rt-ringkas tbody tr.rt-kec td.rt-nama { padding-left: 16px; font-weight: 600; color: #334155; }
+  .rt-ringkas tbody tr.rt-kec td.rt-nama small { color: #94a3b8; font-size: 9.5px; font-weight: 500; }
+  .rt-ringkas tbody tr.rt-kec td.rt-total { font-weight: 600; }
+  .rt-ringkas tbody tr.rt-kec td.rt-isi { font-weight: 700; color: #0b2f6b; background: #eef4ff; }
+  .rt-ringkas tbody tr.rt-kec td.rt-isi.rt-pelwil { color: #dc2626; background: #fef2f2; }
   </style>
 </head>
 <body class="text-slate-800 flex flex-col h-screen overflow-hidden">
@@ -757,13 +792,10 @@
       </div>
     </div>
 
-    <!-- Block summary baru di atas strip info dealer/pos — isi sama persis dengan
-         #ringkas-utama di atas peta mode biasa (renderTopSummary() menulis ke
-         keduanya). Diminta user: melihat ruang kosong di strip dealer/pos sejak
-         jadi 2 baris, dan angka ringkasan sebelumnya cuma ada di halaman biasa
-         (hilang begitu masuk layar penuh). -->
+    <!-- Tabel ring dealer di bawah peta layar penuh: isi sama persis dengan #ringkas-utama
+         di atas peta mode biasa (renderTopSummary() menulis ke keduanya). Satu-satunya kotak
+         di bawah peta sejak 2026-12-20; strip info dealer/pos di bawahnya dihapus. -->
     <div id="fs-ringkas-utama" class="hanya-penuh z-20 map-panel"></div>
-    <div id="fs-kartu" class="hanya-penuh z-20 map-panel"></div>
     <div id="mapError" class="hidden absolute inset-3 z-30 flex items-center justify-center bg-white/95 rounded-xl p-6"></div>
 
     <!-- Opsi Peta TERSEMBUNYI bawaan (2026-10-11, permintaan tim): dibuka lewat tombol
@@ -819,17 +851,18 @@
       <!-- Tiga sumber yang disatukan lewat Nomor Mesin (docs/FUSION.md 3.1). Titiknya
            DISEBAR di dalam desa asalnya, bukan alamat sebenarnya — keterangan itu ikut
            ditulis di layar supaya tidak ada yang membacanya sebagai lokasi rumah.
-           NYALA bawaan sejak 2026-10-11 (permintaan tim). -->
+           Titik KTP nyala bawaan; Servis dan Pengiriman MATI bawaan sejak 2026-12-20
+           (permintaan tim). Warna contohnya = MAP_COLORS di colors.js. -->
       <details class="mt-2 pt-2 border-t border-slate-200" open>
         <summary class="text-[10px] font-bold text-slate-400 uppercase mb-1 cursor-pointer select-none">Titik Tiga Sumber</summary>
         <div class="mt-1">
-          <label class="toggle-row"><span class="text-xs font-semibold text-slate-600"><span class="inline-block w-2 h-2 rounded-full align-middle mr-1.5" style="background:#dc2626"></span>Titik KTP</span><span class="switch"><input type="checkbox" id="opt-titik-ktp" checked onchange="toggleFusionPoints()"><span class="track"></span></span></label>
+          <label class="toggle-row"><span class="text-xs font-semibold text-slate-600"><span class="inline-block w-2 h-2 rounded-full align-middle mr-1.5" style="background:#dc2626"></span>Titik KTP</span><span class="switch"><input type="checkbox" id="opt-titik-ktp" checked onchange="toggleFusionPoints('ktp')"><span class="track"></span></span></label>
           <!-- Swatch kotak, BUKAN lingkaran seperti Titik KTP/Pengiriman: mengikuti
                bentuk sungguhan titik Servis di peta (ikonKotak(), fusion-points.js —
                permintaan tim, spesifikasi FUSION.md 3.1). Legenda yang bentuknya beda
                dari yang digambar di peta menyesatkan, bukan sekadar tidak konsisten. -->
-          <label class="toggle-row"><span class="text-xs font-semibold text-slate-600"><span class="inline-block w-2 h-2 align-middle mr-1.5" style="background:#ec4899"></span>Titik Servis</span><span class="switch"><input type="checkbox" id="opt-titik-servis" checked onchange="toggleFusionPoints()"><span class="track"></span></span></label>
-          <label class="toggle-row"><span class="text-xs font-semibold text-slate-600"><span class="inline-block w-2 h-2 rounded-full align-middle mr-1.5 border-2" style="border-color:#f59e0b"></span>Titik Pengiriman</span><span class="switch"><input type="checkbox" id="opt-titik-kirim" checked onchange="toggleFusionPoints()"><span class="track"></span></span></label>
+          <label class="toggle-row"><span class="text-xs font-semibold text-slate-600"><span class="inline-block w-2 h-2 align-middle mr-1.5" style="background:#facc15;outline:1px solid #713f12"></span>Titik Servis</span><span class="switch"><input type="checkbox" id="opt-titik-servis" onchange="toggleFusionPoints('servis')"><span class="track"></span></span></label>
+          <label class="toggle-row"><span class="text-xs font-semibold text-slate-600"><span class="inline-block w-2 h-2 rounded-full align-middle mr-1.5" style="background:#00d646;outline:1px solid #00702a"></span>Titik Pengiriman</span><span class="switch"><input type="checkbox" id="opt-titik-kirim" onchange="toggleFusionPoints('kirim')"><span class="track"></span></span></label>
           <p class="text-[10px] text-slate-400 leading-snug mt-1 px-0.5">Titik disebar merata di dalam desa asalnya, bukan alamat sebenarnya. Angkanya dibaca per kecamatan.</p>
         </div>
       </details>
@@ -846,18 +879,27 @@
       </details>
     </div>
 
-    <!-- Legenda: kartu sendiri di kanan bawah, BUKAN lagi di dalam Opsi Peta — panel itu
-         tersembunyi bawaan, dan legenda yang ikut hilang membuat warna peta tidak terbaca.
-         Terlipat bawaan; inline style supaya tidak bergantung pada `npm run css`. -->
-    <!-- Kiri bawah (2026-10-11, permintaan tim), selebar isinya (max-content, tertahan
-         13 rem) dan menggeser ke kanan panel rincian waktu panel itu terbuka — lihat
-         #map-shell.panel-terbuka di blok <style>. left:7.75rem melewati kontrol zoom dan
-         skala peta di pojok kiri bawah. -->
-    <details id="legend-card" class="map-panel absolute z-10 p-3"
-             style="left:7.75rem;bottom:1.25rem;width:max-content;max-width:13rem">
-      <summary class="text-[10px] font-bold text-slate-400 uppercase mb-1 cursor-pointer select-none"><span id="legend-title">Status Kelompok Relatif</span></summary>
-      <div id="legend" class="space-y-1 mt-1"></div>
-    </details>
+    <!-- Legenda: kartu sendiri, BUKAN di dalam Opsi Peta — panel itu tersembunyi bawaan, dan
+         legenda yang ikut hilang membuat peta tidak terbaca. Sejak 2026-12-20 isinya SELURUH
+         lambang peta (warna wilayah, garis, sorotan ring, titik, ikon), digambar renderLegend()
+         dari MAP_COLORS. Terlipat bawaan; inline style supaya tidak bergantung pada
+         `npm run css`.
+         Kiri bawah (2026-10-11, permintaan tim), menggeser ke kanan panel rincian waktu panel
+         itu terbuka — lihat #map-shell.panel-terbuka di blok <style>. left:7.75rem melewati
+         kontrol zoom dan skala peta di pojok kiri bawah. -->
+    <div id="legend-baris" class="absolute z-10 flex items-end gap-2" style="left:7.75rem;top:5rem;bottom:1.25rem">
+      <details id="legend-card" class="map-panel p-3" style="width:max-content;max-width:min(70vw,40rem)">
+        <summary class="text-[11px] font-bold text-slate-600 cursor-pointer select-none">Legenda</summary>
+        <div id="legend" class="mt-1"></div>
+      </details>
+      <!-- Mata + angka: label status ring dan jumlah unit di tiap kecamatan (mati bawaan). -->
+      <button type="button" onclick="toggleDistrictStatus()" id="btn-status-kec" aria-pressed="false"
+              title="Tampilkan status ring dan jumlah unit di tiap kecamatan"
+              aria-label="Tampilkan status ring dan jumlah unit di tiap kecamatan"
+              class="map-panel px-3 py-3 text-[11px] font-bold text-slate-600 flex items-center gap-1.5 leading-none">
+        <i class="ph-fill ph-eye-slash" style="font-size:15px"></i><span class="mono">123</span>
+      </button>
+    </div>
 
     <!-- Blok KONTEKSTUAL di tengah atas peta (2026-10-11). Tampil hanya waktu tepat satu
          dealer (Ring Dealer) atau tepat satu pos (Kec. Tercover) sedang dipilih, lewat klik

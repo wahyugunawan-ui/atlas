@@ -162,6 +162,9 @@ export const S = {
   // Saklar "Titik Berwarna" di Opsi Peta (2026-11-14). Mati (bawaan) = semua titik penjualan
   // satu warna merah; nyala = warna per dealer. Lihat setColoredPoints() di map.js.
   coloredPoints: false,
+  // Label status ring + jumlah unit di bawah nama kecamatan (tombol mata di sebelah Legenda,
+  // 2026-12-20). Mati bawaan: peta yang baru dibuka tidak langsung penuh tulisan.
+  districtStatus: false,
   // Kecamatan tempat tiap dealer berada beserta yang berbatasan langsung dengannya:
   // {dealerCode: [districtCode, ...]} dari server. Bahan kategori Others vs Pelanggaran Wilayah.
   dealerBorder: {},

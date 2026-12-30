@@ -94,6 +94,16 @@ test('kelurahan tidak diketahui tidak digambar', async () => {
   assert.deepStrictEqual(titikPerDesa(rows, 'ktp'), {});
 });
 
+test('sakelar titik tanpa data: dijelaskan, bukan diam', async () => {
+  const { emptyPointsNotice } = await import(MODUL);
+  const rows = [{ ktp: 3, servis: 0, kirim: 0 }, { ktp: 1, servis: 0, kirim: 2 }];
+  assert.match(emptyPointsNotice(rows, 'servis'), /Belum ada data servis .* diimpor/);
+  assert.strictEqual(emptyPointsNotice(rows, 'kirim'), null, 'ada titik pengiriman: tidak perlu pesan');
+  assert.strictEqual(emptyPointsNotice(rows, 'ktp'), null);
+  assert.match(emptyPointsNotice([], 'kirim'), /data pengiriman/);
+  assert.match(emptyPointsNotice(null, 'ktp'), /data KTP/);
+});
+
 test('ikon kotak: ukuran buffer persis, tanpa sisa dan tanpa kurang', async () => {
   const { ikonKotak } = await import(MODUL);
   const ikon = ikonKotak(12, [236, 72, 153], [255, 255, 255]);

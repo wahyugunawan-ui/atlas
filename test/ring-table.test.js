@@ -12,9 +12,14 @@
  *    kecamatannya masuk ring-nya), tanpa baris kabupaten dan tanpa "% dalam jangkauan".
  * 5. Per Pos TIDAK PERNAH memuat baris proxy tingkat dealer; dummy berjumlah tepat sisa
  *    dealer; yang tidak bisa ditempatkan dilaporkan, bukan hilang.
- * 6. Strip ringkasan atas saat dealer dipilih: tabel ring SEMUA dealer (tidak menyusut ke
- *    kabupaten/dealer terpilih), periode tetap berlaku, baris terpilih bertanda fokus dan tidak
- *    bisa "diganti ke dirinya sendiri", panel kecamatan tetap kartu, gulir menengahkan baris.
+ * 6. Kotak ringkasan (2026-12-20) = tabel ring dealer yang TERDAFTAR di Kabupaten/Karesidenan
+ *    terpilih, atau semuanya; tidak pernah menyusut ke satu dealer terpilih. Periode berlaku,
+ *    baris terpilih bertanda fokus dan tidak bisa "diganti ke dirinya sendiri", panel kecamatan
+ *    tetap kartu, gulir menengahkan baris.
+ * 7. Satu kolom urut pada satu waktu, dua arah, terpisah dari tabel modal.
+ * 8. Baris dealer yang dibuka: tiap kecamatan mengisi TEPAT satu kolom, dan unit, persen, serta
+ *    Contr. kecamatannya berjumlah tepat sama dengan angka yang TAMPIL di baris dealer.
+ * 9. Panel kiri kabupaten memuat angka yang sama dengan kotak ringkasan saat dealer dipilih.
  */
 const assert = require('node:assert/strict');
 const path = require('node:path');
@@ -22,7 +27,9 @@ const { pathToFileURL } = require('node:url');
 const url = (name) => pathToFileURL(path.join(__dirname, '../frontend/js', name)).href;
 
 const elements = {};
-for (const id of ['tooltip', 'treemap-catatan', 'map-shell', 'kelurahanDetailPanel', 'ringkas-utama', 'fs-ringkas-utama']) {
+for (const id of ['tooltip', 'treemap-catatan', 'map-shell', 'kelurahanDetailPanel', 'ringkas-utama', 'fs-ringkas-utama',
+  'kelurahanDetailBack', 'kelurahanDetailTitle', 'kelurahanDetailMeta', 'kelurahanDetailJenis', 'kelurahanDetailList',
+  'kelurahanDetailSummary']) {
   const kelas = new Set();
   elements[id] = { innerHTML: '', textContent: '', style: {}, classList: {
     add: (...c) => c.forEach((x) => kelas.add(x)), remove: (...c) => c.forEach((x) => kelas.delete(x)),
@@ -40,6 +47,7 @@ global.ApexCharts = class { render() {} destroy() {} };
   const ringTable = await import(url('ring-table.js'));
   const outlets = await import(url('outlets.js'));
   const render = await import(url('render.js'));
+  const tables = await import(url('tables.js'));
 
   /* --- data uji: Sleman (34.04) dan Kota Yogyakarta (34.71) --- */
   Object.assign(filters.pageFilters(), makeFilter());
@@ -195,7 +203,7 @@ global.ApexCharts = class { render() {} destroy() {} };
   const tipDealer = render.treemapTooltipHtml('dealer', 'D1', { D1: 60, D2: 25 }, 125, null);
   assert.match(tipDealer, /Dealer Satu[\s\S]*>60<[\s\S]*48,00%/, 'tooltip dealer harus memuat unit dan % kontribusi');
 
-  /* --- 9. strip ringkasan atas = tabel ring dealer terpilih --- */
+  /* --- 9. kotak ringkasan = tabel ring dealer di wilayah terpilih --- */
   S.sales = [
     { period: '2026-08', district: 'KA', dealer: 'D1', outlet: 'X1', units: 10 },
     { period: '2026-08', district: 'KC', dealer: 'D1', outlet: 'X1', units: 30 },
@@ -203,36 +211,157 @@ global.ApexCharts = class { render() {} destroy() {} };
     { period: '2026-08', district: 'KC', dealer: 'D3', outlet: 'X3', units: 40 },
     { period: '2026-07', district: 'KB', dealer: 'D2', outlet: 'X2', units: 900 }, // di luar periode
   ];
-  Object.assign(filters.pageFilters(), makeFilter(), { from: '2026-08', to: '2026-08' });
-  filters.setScope('dealer', 'D1');
-  assert.equal(filters.pageFilters().cityCode, '34.04', 'prasyarat: memilih dealer mengisi Kabupaten-nya');
-  S.panelView = { kind: 'city', code: '34.04' };
-  render.renderTopSummary(filters.activeRows());
-  const strip = elements['ringkas-utama'].innerHTML;
-  assert.match(strip, /class="rt-strip"[\s\S]*rt-ringkas/, 'dealer terpilih: strip atas harus jadi tabel ring');
-  assert.doesNotMatch(strip, /Dealer Terdaftar|Kecamatan Terlayani/, 'kartu kabupaten masih tampil');
-  assert.equal(elements['fs-ringkas-utama'].innerHTML, strip, 'strip layar penuh harus sama');
-  assert.match(strip, /data-rt-baris="D3"/, 'dealer kabupaten lain harus ikut: tabelnya semua dealer');
-  const barisD1 = (strip.match(/<tr class="rt-fokus" data-rt-baris="D1"[^]*?<\/tr>/) || [''])[0];
-  assert.ok(barisD1, 'baris dealer terpilih harus bertanda rt-fokus');
-  assert.doesNotMatch(barisD1, /data-rt-ganti/, 'baris terpilih tidak boleh bisa diklik (memilih ulang = melepas)');
-  assert.match(barisD1, />40,00%</, 'Contr. D1 = 40 dari 100 (semua dealer, periode aktif)');
-  assert.match(strip, /<tr data-rt-baris="D2" data-rt-ganti="D2"/, 'baris lain harus bisa diklik untuk berganti');
-  assert.equal(hitung(strip, /rt-fokus/g), 1, 'tepat satu baris fokus');
-  assert.doesNotMatch(strip, /data-rt-sort/, 'strip tidak boleh memicu urut tabel modal');
-  assert.match(strip, /<tfoot>[\s\S]*Grand Total[\s\S]*>100</, 'Grand Total strip = total periode aktif');
+  // Dealer keempat di karesidenan lain: membedakan "satu kares" dari "semua".
+  S.dealers.push({ code: 'D4', name: 'Dealer Empat', cityCode: '33.05', districtCode: null });
+  S.dealerByCode.D4 = S.dealers[3];
+  S.dealerNames.D4 = 'Dealer Empat';
+  S.cityNames['33.05'] = 'Kabupaten Kebumen';
+  const f = filters.pageFilters();
+  const gambar = () => { render.renderTopSummary(); return elements['ringkas-utama'].innerHTML; };
+  const urutanBaris = (html) => [...html.matchAll(/data-rt-baris="(\w+)"/g)].map((m) => m[1]);
+  const barisDealer = (html, kode) => (html.match(new RegExp(`<tr[^>]*data-rt-baris="${kode}"[^]*?</tr>`)) || [''])[0];
+
+  // tanpa filter wilayah: semua dealer, tanpa dealer terpilih tidak ada yang disamarkan
+  Object.assign(f, makeFilter(), { from: '2026-08', to: '2026-08' });
+  S.panelView = { kind: 'kares', code: 'ALL' };
+  let strip = gambar();
+  assert.deepEqual(urutanBaris(strip), ['D1', 'D3', 'D2', 'D4'], 'tanpa filter: semua dealer, urut total');
+  assert.doesNotMatch(strip, /rt-fokus|rt-ada-fokus/, 'tanpa dealer terpilih tidak boleh ada baris fokus atau samar');
   assert.match(strip, /Kontribusi dealer ke Astra Motor Yogyakarta/);
-  // panel kecamatan: tetap kartu kecamatan walau dealer terpilih
-  S.panelView = { kind: 'district', code: 'KA' };
-  render.renderTopSummary(filters.activeRows());
-  assert.doesNotMatch(elements['ringkas-utama'].innerHTML, /rt-strip/, 'panel kecamatan harus tetap kartu kecamatan');
-  assert.match(elements['ringkas-utama'].innerHTML, /Kontribusi ke Kabupaten/);
-  // dealer dilepas: kartu kabupaten kembali
-  filters.pageFilters().dealerCode = 'ALL';
+  assert.match(barisDealer(strip, 'D1'), />40,00%</, 'Contr. D1 = 40 dari 100 (periode aktif saja)');
+  assert.equal(elements['fs-ringkas-utama'].innerHTML, strip, 'kotak layar penuh harus sama');
+
+  // karesidenan saja
+  f.kares = 'yogyakarta';
+  S.panelView = { kind: 'kares', code: 'yogyakarta' };
+  strip = gambar();
+  assert.deepEqual(urutanBaris(strip), ['D1', 'D3', 'D2'], 'Kares: hanya dealer karesidenan itu');
+  assert.match(strip, /Kontribusi dealer ke Karesidenan Yogyakarta/);
+
+  // kabupaten saja
+  filters.setScope('kota', '34.04');
   S.panelView = { kind: 'city', code: '34.04' };
-  render.renderTopSummary(filters.activeRows());
-  assert.match(elements['ringkas-utama'].innerHTML, /Dealer Terdaftar/);
-  assert.doesNotMatch(elements['fs-ringkas-utama'].innerHTML, /rt-strip/);
+  strip = gambar();
+  assert.match(strip, /class="rt-strip"[\s\S]*rt-ringkas/);
+  assert.deepEqual(urutanBaris(strip), ['D1', 'D2'], 'Kabupaten: hanya dealer kabupaten itu');
+  assert.match(barisDealer(strip, 'D1'), />66,67%</, 'Contr. dihitung terhadap dealer yang tampil: 40 dari 60');
+  assert.match(strip, /<tfoot>[\s\S]*Grand Total[\s\S]*>60<[\s\S]*100,00%/, 'Grand Total = dealer yang tampil');
+  assert.match(strip, /Kontribusi dealer ke Sleman/);
+
+  // dealer terpilih: kabupatennya terisi, tabelnya TIDAK menyusut ke satu dealer
+  filters.setScope('dealer', 'D1');
+  assert.equal(f.cityCode, '34.04', 'prasyarat: memilih dealer mengisi Kabupaten-nya');
+  S.panelView = { kind: 'city', code: '34.04' };
+  strip = gambar();
+  assert.deepEqual(urutanBaris(strip), ['D1', 'D2'], 'dealer terpilih tidak boleh menyisakan satu baris 100%');
+  const barisD1 = barisDealer(strip, 'D1');
+  assert.match(barisD1, /class="rt-fokus"/, 'baris dealer terpilih harus bertanda rt-fokus');
+  assert.match(barisD1, />66,67%</);
+  assert.doesNotMatch(barisD1, /data-rt-ganti/, 'nama dealer terpilih tidak boleh bisa diklik (memilih ulang = melepas)');
+  assert.match(barisDealer(strip, 'D2'), /<button type="button" data-rt-ganti="D2"/, 'nama dealer lain = pilih dealer itu');
+  assert.match(barisDealer(strip, 'D2'), /<tr data-rt-baris="D2" data-rt-buka="D2"/, 'baris = buka kecamatannya, bukan ganti dealer');
+  assert.equal(hitung(strip, /rt-fokus/g), 1, 'tepat satu baris fokus');
+
+  // panel kiri kabupaten memuat angka yang sama (dulu: dealer terpilih 100%, lainnya 0)
+  tables.openCitySummary('34.04');
+  const panel = elements.kelurahanDetailList.innerHTML;
+  assert.match(panel, /Total Penjualan Dealer<\/div><div[^>]*>60<\/div>/, 'panel kiri hanya menghitung dealer terpilih');
+  assert.match(panel, /Dealer Satu[\s\S]*?>40<[\s\S]*?66,67%[\s\S]*?Dealer Dua[\s\S]*?>20<[\s\S]*?33,33%/);
+  assert.match(panel, /dealer-baris[^"]*dealer-terpilih/, 'dealer terpilih tetap disorot di panel kiri');
+
+  // dealer terpilih yang terdaftar di luar kabupaten aktif tidak hilang dari tabel
+  f.dealerCode = 'D3';
+  strip = gambar();
+  assert.deepEqual(urutanBaris(strip).sort(), ['D1', 'D2', 'D3']);
+  f.dealerCode = 'D1';
+
+  // panel kecamatan: tetap kartu kecamatan walau dealer terpilih, lalu tabelnya kembali
+  S.panelView = { kind: 'district', code: 'KA' };
+  assert.doesNotMatch(gambar(), /rt-strip/, 'panel kecamatan harus tetap kartu kecamatan');
+  assert.match(elements['ringkas-utama'].innerHTML, /Kontribusi ke Kabupaten/);
+  S.panelView = { kind: 'city', code: '34.04' };
+  assert.match(gambar(), /rt-strip/);
+
+  /* --- 10. urut per kolom: satu kolom, dua arah, terpisah dari modal --- */
+  f.dealerCode = 'ALL'; f.cityCode = 'ALL'; f.kares = 'yogyakarta';
+  S.panelView = { kind: 'kares', code: 'yogyakarta' };
+  gambar();
+  const aktif = (html) => [...html.matchAll(/data-rt-urut="([^"]+)" aria-sort="(ascending|descending)"/g)].map((m) => m.slice(1, 3));
+  const sesudahKlik = (key) => { ringTable.sortRingStrip(key); return elements['ringkas-utama'].innerHTML; };
+  strip = elements['ringkas-utama'].innerHTML;
+  assert.deepEqual(aktif(strip), [['total', 'descending']]);
+  assert.equal(hitung(strip, /data-rt-urut=/g), 14, 'Total Sales, Contr., 6 Unit, dan 6 % harus bisa diurutkan');
+  assert.doesNotMatch(strip, /data-rt-sort/, 'kotak ringkasan tidak boleh memicu urut tabel modal');
+  strip = sesudahKlik('u:lokasi'); // D1 10, D2 20, D3 40
+  assert.deepEqual([urutanBaris(strip), aktif(strip)], [['D3', 'D2', 'D1'], [['u:lokasi', 'descending']]], 'klik pertama: besar ke kecil');
+  strip = sesudahKlik('u:lokasi');
+  assert.deepEqual([urutanBaris(strip), aktif(strip)], [['D1', 'D2', 'D3'], [['u:lokasi', 'ascending']]], 'klik kedua: kecil ke besar');
+  strip = sesudahKlik('p:violation'); // D1 75%, lainnya 0: seri diurut total
+  assert.deepEqual([urutanBaris(strip), aktif(strip)], [['D1', 'D3', 'D2'], [['p:violation', 'descending']]], 'pindah kolom mematikan kolom sebelumnya');
+  assert.match(ringTable.ringTableHtml(tabel, { names }), /data-rt-sort="total" aria-sort="descending"/, 'urutan modal ikut berubah');
+  sesudahKlik('total');
+
+  /* --- 11. baris dealer dibuka sampai kecamatan --- */
+  // 80 kecamatan masing-masing 1 unit: dibulatkan sendiri-sendiri, jumlahnya pasti meleset.
+  const banyak = Array.from({ length: 80 }, (_, i) => ({ dealer: 'D1', district: `Z${i}`, units: 1 }));
+  const infoBanyak = () => ({ ringMap: Object.fromEntries(banyak.slice(0, 53).map((r) => [r.district, 1])),
+    info: { cityCode: '34.04', cityOfDistrict: () => '33.01', tolerated: new Set() } });
+  const barisBanyak = [...banyak, { dealer: 'D2', district: 'Z0', units: 37 }];
+  for (const [barisUji, infoUji] of [[rows, info], [barisBanyak, infoBanyak]]) {
+    const t = stats.dealerRingTable(barisUji, infoUji);
+    t.lines.forEach((line) => {
+      const isi = stats.dealerDistrictLines(line, barisUji, infoUji(line.code));
+      const jumlah = (daftar, field) => daftar.reduce((s, i) => s + i[field], 0);
+      stats.RING_CATEGORIES.forEach((k) => {
+        const sekategori = isi.filter((i) => i.category === k);
+        assert.equal(jumlah(sekategori, 'units'), line.units[k], `unit ${k} ${line.code} tidak sama dengan baris dealer`);
+        assert.ok(Math.abs(jumlah(sekategori, 'percent') - line.percent[k]) < 1e-9, `persen ${k} ${line.code} tidak sama dengan baris dealer`);
+      });
+      assert.ok(Math.abs(jumlah(isi, 'contribution') - Number(line.contribution.toFixed(2))) < 1e-9,
+        `Contr. kecamatan ${line.code} tidak berjumlah tepat Contr. yang tampil`);
+    });
+  }
+  const urutKec = stats.dealerDistrictLines(stats.dealerRingTable([
+    { dealer: 'D1', district: 'KC', units: 9 }, { dealer: 'D1', district: 'KB', units: 2 }, { dealer: 'D1', district: 'KB', units: 3 },
+    { dealer: 'D1', district: 'KA', units: 1 }], info).lines[0], [
+    { dealer: 'D1', district: 'KC', units: 9 }, { dealer: 'D1', district: 'KB', units: 2 }, { dealer: 'D1', district: 'KB', units: 3 },
+    { dealer: 'D1', district: 'KA', units: 1 }, { dealer: 'D2', district: 'KA', units: 50 }], info('D1'));
+  assert.deepEqual(urutKec.map((i) => [i.district, i.category, i.units]),
+    [['KA', 'lokasi', 1], ['KB', 1, 5], ['KC', 'violation', 9]], 'urut Lokasi, Ring, ..., Pelwil; baris bulan digabung; dealer lain tidak ikut');
+
+  const buka = (kode) => { ringTable.toggleStripDealer(kode); return elements['ringkas-utama'].innerHTML; };
+  strip = buka('D1');
+  assert.match(barisDealer(strip, 'D1'), /rt-terbuka[\s\S]*aria-expanded="true"/);
+  const kec = [...strip.matchAll(/<tr class="rt-kec" data-rt-induk="D1">[^]*?<\/tr>/g)].map((m) => m[0]);
+  assert.equal(kec.length, 2, 'D1 berjualan di dua kecamatan');
+  kec.forEach((tr) => {
+    const sel = [...tr.matchAll(/<td class="rt-num rt-(unit|pct)[^"]*">([^<]*)<\/td>/g)].map((m) => m.slice(1, 3));
+    assert.equal(sel.length, 12);
+    ['unit', 'pct'].forEach((jenis) => assert.equal(sel.filter(([j, isi]) => j === jenis && isi !== '').length, 1,
+      'satu kecamatan harus mengisi tepat satu kolom Unit dan satu kolom %'));
+  });
+  assert.match(kec[0], /Mlati <small>Sleman<\/small>[\s\S]*rt-unit rt-awal-grup rt-isi">10</, 'Mlati = Lokasi D1, 10 unit');
+  assert.match(kec[1], /Kotagede[\s\S]*rt-isi rt-pelwil">30</);
+  strip = buka('D2');
+  assert.equal(hitung(strip, /data-rt-induk="D1"/g), 0, 'membuka dealer lain harus menutup yang sebelumnya');
+  assert.equal(hitung(strip, /data-rt-induk="D2"/g), 1);
+  f.cityCode = '34.71'; // D2 bukan dealer Kota Yogyakarta
+  S.panelView = { kind: 'city', code: '34.71' };
+  gambar();
+  f.cityCode = 'ALL';
+  S.panelView = { kind: 'kares', code: 'yogyakarta' };
+  assert.equal(hitung(gambar(), /rt-kec/g), 0, 'dealer yang keluar dari daftar tidak boleh diam-diam terbuka lagi');
+  assert.equal(hitung(buka('D2'), /rt-terbuka/g), 1);
+  assert.equal(hitung(buka('D2'), /rt-terbuka|rt-kec/g), 0, 'klik kedua menutup');
+  f.kares = 'ALL';
+  S.panelView = { kind: 'kares', code: 'ALL' };
+  assert.doesNotMatch(barisDealer(gambar(), 'D4'), /data-rt-buka|data-rt-tombol/, 'dealer tanpa penjualan tidak punya apa-apa untuk dibuka');
+  const nama = S.districtByCode.KA.name;
+  S.districtByCode.KA.name = '<img onerror=x>';
+  assert.doesNotMatch(buka('D1'), /<img/, 'nama kecamatan tidak ter-escape');
+  S.districtByCode.KA.name = nama;
+  buka('D1');
+
   // gulir: baris ke-6 (index 5) di tengah tiga baris yang terlihat; baris pertama tidak negatif
   const ukur = { rowHeight: 24, headHeight: 48, footHeight: 24, viewHeight: 48 + 24 * 3 + 24 };
   assert.equal(ringTable.stripScrollTop({ ...ukur, rowTop: 48 + 24 * 5 }), 96, 'baris terpilih harus di tengah');
@@ -240,5 +369,5 @@ global.ApexCharts = class { render() {} destroy() {} };
 
   console.log('OK ring-table — tabel ring per dealer (100%/baris, Grand Total, tampilan, CSV, cari/urut), ' +
     'ring di tooltip kecamatan tanpa baris kabupaten, kalimat jangkauan, Per Pos tanpa proxy dealer, ' +
-    'strip atas = tabel ring semua dealer dengan baris dealer terpilih di tengah');
+    'kotak ringkasan mengikuti Kares/Kabupaten, urut satu kolom, rincian kecamatan = baris dealer');
 })().catch((error) => { console.error(error); process.exitCode = 1; });

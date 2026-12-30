@@ -180,8 +180,7 @@ export function openDealerDetail(dealerCode) {
   // Ringkasan dealer (avatar, nama, AVG Kontribusi/Posisi Relatif, lima kategori
   // jangkauan) digabung ke ATAS rincian per kecamatan yang sudah ada
   // di sini — permintaan user: satu panel, bukan dua langkah klik. Dipakai versi
-  // compact yang sama dengan strip #fs-kartu (layar penuh), sudah satu baris
-  // ramping. Aman dipanggil di sini: dealerCode yang dikirim ke fungsi ini selalu
+  // compact, sudah satu baris ramping. Aman dipanggil di sini: dealerCode yang dikirim ke fungsi ini selalu
   // sama dengan scope dealer yang sedang aktif di SEMUA titik panggil yang ada
   // (klik marker, tombol "Rincian per kelurahan" di kartunya sendiri, tombol
   // kembali antar-kabupaten) — dealerCardHtml() membaca scope aktif, bukan
@@ -208,7 +207,7 @@ export function openDealerDetail(dealerCode) {
 
   showPanel();
   syncFilterBar();
-  renderTopSummary(activeRows());
+  renderTopSummary();
   if (releasedDistrict && S.layersReady) refreshMapVisual();
 }
 
@@ -255,8 +254,10 @@ function kontribusiPerPosHtml(dealerCode, rows) {
  * digambar ulang otomatis tiap filter berubah lewat S.panelView di renderAll()
  * (app.js), pola yang sama persis dengan panel dealer di atas.
  *
- * Angkanya SELALU dihitung ulang dari activeRows() — tidak ada nilai yang
- * dipertahankan dari kota sebelumnya (aturan spek: ganti kota = ganti semua angka).
+ * Angkanya SELALU dihitung ulang dari baris periode aktif — tidak ada nilai yang
+ * dipertahankan dari kota sebelumnya (aturan spek: ganti kota = ganti semua angka). Filter
+ * dealer/pos TIDAK mengecilkannya: ini ringkasan kabupaten, sama dengan kotak ringkasan
+ * di bawah peta (regionRingContext() di render.js).
  */
 export function openCitySummary(cityCode) {
   const releasedDistrict = pageFilters().districtCode !== 'ALL';
@@ -268,7 +269,10 @@ export function openCitySummary(cityCode) {
 
   // Ringkasan KUMPULAN DEALER yang terdaftar di kota ini: seluruh penjualan mereka,
   // di kecamatan mana pun pelanggannya berada (bukan hanya yang di dalam kota ini).
-  const rows = activeRows().filter((r) => dealerCityOf(r.dealer) === cityCode);
+  // periodRows(), bukan activeRows() (2026-12-20): memilih dealer mengisi Kabupaten-nya, dan
+  // activeRows() lalu hanya memuat dealer itu. Akibatnya dealer terpilih tertulis 100% dan
+  // sepuluh dealer lain di kabupaten yang sama tertulis 0. Dealer terpilih cukup disorot.
+  const rows = periodRows().filter((r) => dealerCityOf(r.dealer) === cityCode);
   const total = rows.reduce((sum, r) => sum + r.units, 0);
   const districtCount = new Set(rows.map((r) => r.district)).size;
   const terdaftarKota = S.dealers.filter((d) => d.cityCode === cityCode).map((d) => d.code);
@@ -309,7 +313,7 @@ export function openCitySummary(cityCode) {
 
   showPanel();
   syncFilterBar();
-  renderTopSummary(activeRows());
+  renderTopSummary();
   if (releasedDistrict && S.layersReady) refreshMapVisual();
 }
 
@@ -364,7 +368,7 @@ export function openKaresSummary(karesCode) {
 
   showPanel();
   syncFilterBar();
-  renderTopSummary(activeRows());
+  renderTopSummary();
   if (releasedDistrict && S.layersReady) refreshMapVisual();
 }
 
@@ -676,7 +680,7 @@ export function openDistrictDetail(code, fromDealer) {
   renderDistrictTrend(trend);
   showPanel();
   syncFilterBar();
-  renderTopSummary(semuaAktif);
+  renderTopSummary();
   if (selectionChanged && S.layersReady) refreshMapVisual();
 
   // Sejak 2026-09-14: klik kecamatan di peta (dan jumpFromDealer()/jumpToDistrict()

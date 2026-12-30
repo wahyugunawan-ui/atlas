@@ -3,8 +3,9 @@
  * index.html — bukan lewat nama kelas Tailwind:
  *  1. Kartu Analisis Performa selebar baris, kecuali panel Statistik Ring (3 kolom di
  *     kanannya) sedang tampil.
- *  2. Layar penuh tanpa kartu dealer/pos: baris bawah grid dibuang, kartu ringkasan
- *     menempel sampai dasar panel kiri (bukan menyisakan 100px kosong).
+ *  2. Layar penuh: di bawah peta hanya ada kotak ringkasan (tabel ring). Petanya yang
+ *     mengalah, bukan tabelnya, dan kotaknya sendiri tidak ikut menggulir: pada 2026-12-20
+ *     baris Grand Total terdorong keluar layar laptop 125% dan muncul dua scrollbar.
  *  3. Bilah filter di layar penuh berada DI ATAS kontrol peta (#konteks-peta), supaya
  *     dropdown tidak tertutup popup Ring Dealer.
  */
@@ -35,10 +36,14 @@ assert.ok(/id="kartu-performa"/.test(html) && /id="panel-ring-stats-group"/.test
 // 2. Baris bawah layar penuh
 const penuh = rule('#map-shell.penuh');
 assert.doesNotMatch(penuh, /grid-template-rows:[^;]*\b100px\b/, 'baris 100px dicadangkan walau kartu dealer tersembunyi');
-const tanpaKartu = rule('#map-shell.penuh:has(#fs-kartu.hidden)');
-assert.match(tanpaKartu, /grid-template-rows:\s*auto 1fr auto;/);
-assert.doesNotMatch(tanpaKartu.match(/grid-template-areas:[^;]*/)[0], /bottom/, 'area bottom masih ada tanpa kartu');
-assert.match(rule('#map-shell.penuh #fs-kartu'), /height:\s*100px/, 'kartu dealer kehilangan tingginya');
+assert.doesNotMatch(html, /id="fs-kartu"|#fs-kartu[^)]*\{/, 'strip info dealer di bawah peta (kotak merah) kembali');
+(css.match(/grid-template-areas:[^;]*/g) || []).forEach((area) =>
+  assert.doesNotMatch(area, /bottom/, 'baris grid bekas kartu dealer masih dicadangkan'));
+assert.match(penuh, /grid-template-rows:\s*auto minmax\(\d+px, 1fr\) auto;/, 'peta tidak lagi boleh mengecil');
+assert.match(rule('#map-shell.penuh #map'), /min-height:\s*0/,
+  'min-height .map-container berlaku lagi di layar penuh: Grand Total terdorong keluar layar');
+assert.match(rule('#map-shell.penuh #fs-ringkas-utama'), /overflow:\s*visible/,
+  'kotak ringkasan ikut menggulir: dua scrollbar, Grand Total tersembunyi di balik yang luar');
 
 // 3. Bilah filter di atas kontrol peta
 const z = (selector) => Number((rule(selector).match(/z-index:\s*(\d+)/) || [])[1]);
@@ -52,7 +57,6 @@ assert.match(rule('#map-shell.penuh #fs-kiri-panel'), /display:\s*none/, 'panel 
 assert.match(rule('#map-shell.penuh:not(.panel-terbuka)'), /grid-template-columns:\s*1fr;/,
   'kolom kiri tetap dicadangkan tanpa panel');
 assert.doesNotMatch(rule('#map-shell.penuh:not(.panel-terbuka)'), /left/);
-assert.doesNotMatch(rule('#map-shell.penuh:not(.panel-terbuka):has(#fs-kartu.hidden)'), /left|bottom/);
 
 // 5. Tombol Kembali: teks, di LUAR bilah filter (sesudah penutup #filter-bar), latar putih.
 const bar = html.indexOf('id="filter-bar"');

@@ -20,7 +20,7 @@ import { activeRows, applyScope, pageFilters, scopeValue } from './filters.js';
 import {
   addLayers, fitToScope, redrawMap, refreshMapVisual, setBasemap,
   setCoverageViewPos, setRingViewDealer, setStatusRelatif, setColoredPoints, syncGroupControls,
-  setupMap, toggleFullscreen, toggleFusionPoints, toggleOpsiPeta,
+  setupMap, toggleDistrictStatus, toggleFullscreen, toggleFusionPoints, toggleOpsiPeta,
 } from './map.js';
 import {
   closeSelectionInfo, resetDistrictTooltipCache, selectOutlet, showDistrictTooltip,
@@ -80,7 +80,7 @@ const HANDLERS = {
   coverageEditing, anyGroupEditing,
   openRingChooser, closeRingChooser, assignRing,
   redrawMap, setBasemap, setRingViewDealer, setCoverageViewPos, setStatusRelatif, setColoredPoints,
-  toggleOpsiPeta, applyScope, toggleFullscreen, fitToScope, toggleFusionPoints,
+  toggleOpsiPeta, applyScope, toggleFullscreen, fitToScope, toggleFusionPoints, toggleDistrictStatus,
   // ringkasan
   setTreemapView, selectEntity, closeDealerCard, togglePerformanceSort,
   toggleLivePerforma, openPerformaFull, closePerformaFull,
@@ -171,7 +171,7 @@ export function renderAll() {
   const visual = refreshMapVisual();
   if (visual) renderLegend(visual.perDistrict, visual.breaks, visual.satuan);
 
-  renderTopSummary(rows);
+  renderTopSummary();
   renderTreemap(rows);
   renderPerformance(rows);
   renderRingStatistics();
@@ -209,7 +209,7 @@ export function renderAll() {
   // Sejak 2026-11-04 panel kiri hanya dua jenis dan DITURUNKAN DARI FILTER, jadi selalu
   // cocok dengan bilah filter: Kecamatan terpilih -> panel kecamatan, Kabupaten terpilih ->
   // summary kabupaten, selain itu ringkasan karesidenan. Panel kiri SELALU tampil sejak
-  // 2026-11-09 (dealer saja tidak mengganti panel; ringnya terbaca di kartu bawah peta).
+  // 2026-11-09 (dealer saja tidak mengganti panel; ringnya terbaca di tabel bawah peta).
   const fp = pageFilters();
   if (fp.districtCode !== 'ALL' && S.districtByCode[fp.districtCode]) {
     openDistrictDetail(fp.districtCode);

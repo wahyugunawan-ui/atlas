@@ -454,6 +454,14 @@ export function ringCategoryLabel(category) {
 }
 
 /**
+ * Nama kategori ring yang PENDEK, untuk tempat sempit: kepala kolom tabel dan label peta.
+ * Hanya "Pelanggaran Wilayah" yang berbeda; "Pelwil" singkatan yang dipakai tim sendiri.
+ */
+export function ringCategoryShort(category) {
+  return category === 'violation' ? 'Pelwil' : ringCategoryLabel(category);
+}
+
+/**
  * Tabel kontribusi + komposisi ring per dealer (revisi 2026-12-18, "Dealer dan Kontribusi"
  * jadi tabel): satu baris per dealer berisi total, kontribusi ke wilayah panel, unit per
  * kategori, dan persen per kategori terhadap total DEALER ITU; satu baris Grand Total.
@@ -503,6 +511,97 @@ export function dealerRingTable(rows, dealerInfo, includeCodes = []) {
       percent: persen(grandUnits, grandTotal),
     },
   };
+}
+
+/**
+ * Rincian kecamatan SATU baris dealer di dealerRingTable() (baris yang dibuka, 2026-12-20):
+ * kecamatan mana saja yang membentuk angka Lokasi/Ring 1-3/Others/Pelwil dealer itu.
+ *
+ * Tiap kecamatan punya TEPAT satu kategori bagi dealer itu (ringCategoryOf(), aturan yang
+ * sama dengan barisnya), jadi ia hanya mengisi satu kolom Unit dan satu kolom %.
+ *
+ * Jumlahnya harus cocok dengan baris dealer YANG TAMPIL, bukan hanya dengan angka mentahnya:
+ * persen per kategori (1 desimal) dan Contr. (2 desimal) dibagi ke kecamatan dengan sisa
+ * terbesar. Dibulatkan sendiri-sendiri, 80 kecamatan berisi satu unit berjumlah jauh dari
+ * angka di baris dealernya, dan orang yang menjumlahkan ulang akan mengira datanya salah.
+ *
+ * Urut kategori (Lokasi, Ring 1-3, Others, Pelwil), lalu unit terbanyak, lalu kode.
+ *
+ * @param {{code, total, contribution, units, percent}} line  baris dealer dari dealerRingTable()
+ * @param {Array<{dealer, district, units}>} rows  baris penjualan yang SAMA dengan tabelnya
+ * @param {{ringMap, info}} dealerInfo  ring dan wilayah dealer itu
+ * @return {Array<{district, category, units, percent, contribution}>}
+ */
+export function dealerDistrictLines(line, rows, { ringMap, info }) {
+  const perDistrict = new Map();
+  (rows || []).forEach((row) => {
+    if (row.dealer === line.code) {
+      perDistrict.set(row.district, (perDistrict.get(row.district) || 0) + row.units);
+    }
+  });
+  const urutan = (k) => RING_CATEGORIES.indexOf(k);
+  const list = [...perDistrict]
+    .filter(([, units]) => units > 0)
+    .map(([district, units]) => ({ district, units, category: ringCategoryOf(district, ringMap, info) }))
+    .sort((a, b) => urutan(a.category) - urutan(b.category) || b.units - a.units
+      || String(a.district).localeCompare(String(b.district)));
+
+  // Bagi satu angka yang sudah dibulatkan (dalam satuan desimal terkecilnya) menurut unit.
+  const bagi = (items, angka, desimal, field) => {
+    const skala = 10 ** desimal;
+    const target = Math.round(Number(Number(angka || 0).toFixed(desimal)) * skala);
+    const jumlah = items.reduce((sum, item) => sum + item.units, 0);
+    const hasil = apportion(items.map((item) => (jumlah ? (item.units / jumlah) * target : 0)), target);
+    items.forEach((item, i) => { item[field] = hasil[i] / skala; });
+  };
+  RING_CATEGORIES.forEach((k) => {
+    bagi(list.filter((item) => item.category === k), line.percent && line.percent[k], 1, 'percent');
+  });
+  bagi(list, line.contribution, 2, 'contribution');
+  return list;
+}
+
+/**
+ * Label status kecamatan di peta (tombol mata di sebelah Legenda, 2026-12-20): kategori ring
+ * dan jumlah unitnya, ditulis di bawah nama kecamatan.
+ *
+ * Ring milik DEALER, jadi bentuknya dua:
+ *   - satu dealer terpilih: satu kategori per kecamatan, "Ring 1 · 35 unit". Kecamatan yang
+ *     masuk Lokasi/Ring 1-3 dealer itu tanpa penjualan tetap ditulis "0 unit": ring yang
+ *     kosong justru yang dicari orang;
+ *   - tanpa dealer terpilih: satu kecamatan bisa Ring 1 dealer A dan Ring 3 dealer B, jadi
+ *     satu baris per kategori berisi jumlah unit semua dealer yang tampil di kategori itu.
+ *
+ * @param {Array<{dealer, district, units}>} rows  baris yang sedang tampil (activeRows())
+ * @param {string|null} dealerCode  dealer terpilih, atau null
+ * @param {function(string): {ringMap, info}} dealerInfo
+ * @return {Map<string, Array<{category, units}>>}  kode kecamatan -> baris label, urut kategori
+ */
+export function districtStatusLines(rows, dealerCode, dealerInfo) {
+  const cache = new Map();
+  const kategori = (code, district) => {
+    if (!cache.has(code)) cache.set(code, dealerInfo(code));
+    const { ringMap, info } = cache.get(code);
+    return ringCategoryOf(district, ringMap, info);
+  };
+  const perDistrict = new Map();
+  const tambah = (district, category, units) => {
+    if (!perDistrict.has(district)) perDistrict.set(district, new Map());
+    const isi = perDistrict.get(district);
+    isi.set(category, (isi.get(category) || 0) + units);
+  };
+  (rows || []).forEach((row) => {
+    if (dealerCode && row.dealer !== dealerCode) return;
+    if (row.district && row.units) tambah(row.district, kategori(row.dealer, row.district), row.units);
+  });
+  if (dealerCode) {
+    const { ringMap, info } = dealerInfo(dealerCode);
+    new Set([...Object.keys(ringMap || {}), (info || {}).homeDistrict].filter(Boolean)).forEach((district) => {
+      if (!perDistrict.has(district)) tambah(district, kategori(dealerCode, district), 0);
+    });
+  }
+  return new Map([...perDistrict].map(([district, isi]) => [district,
+    RING_CATEGORIES.filter((k) => isi.has(k)).map((category) => ({ category, units: isi.get(category) }))]));
 }
 
 /**
@@ -565,8 +664,9 @@ export function coverageSentence(inside, total, radiusM) {
 
 /**
  * Bulatkan `values` ke bilangan bulat yang berjumlah tepat `target` (sisa terbesar).
- * Dipakai unit dummy per pos: pembulatan sendiri-sendiri membuat jumlahnya meleset satu
- * dua unit dari sisa dealer, dan itu terlihat di total.
+ * Dipakai unit dummy per pos dan rincian kecamatan per dealer (dealerDistrictLines):
+ * pembulatan sendiri-sendiri membuat jumlahnya meleset dari baris induknya, dan itu terlihat
+ * di total.
  */
 function apportion(values, target) {
   const floors = values.map(Math.floor);

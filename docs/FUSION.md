@@ -850,8 +850,12 @@ sama: circle/symbol layer, bukan DOM.
 | Titik | Layer | Bentuk & warna | Alasan |
 |---|---|---|---|
 | KTP | `ktp-titik` (circle) | isian warna dealer, **tanpa outline** | menyatu dengan bahasa visual titik penjualan yang sudah ada |
-| Servis | `servis-titik` (symbol, ikon 6×6 px) | kotak merah sangat kecil | bentuk berbeda terbaca walau warnanya bertumpuk |
-| Pengiriman | `kirim-titik` (circle) | lingkaran kecil, isian kosong, **outline kuning** | kosong-berpinggir langsung terbaca beda dari dua yang padat |
+| Servis | `servis-titik` (symbol, ikon 12×12 px) | **kotak kuning**, tepi cokelat tua | bentuk berbeda terbaca walau warnanya bertumpuk |
+| Pengiriman | `kirim-titik` (circle) | **lingkaran hijau "green screen"**, outline hijau tua | hijau tidak dipakai kelas warna, ring, atau titik lain |
+
+Warna Servis dan Pengiriman di atas berlaku sejak 2026-12-20 (permintaan tim); sebelumnya
+kotak merah lalu merah muda, dan lingkaran kosong berpinggir kuning. Nilainya di `MAP_COLORS`
+(`frontend/js/colors.js`), dibaca peta dan legenda.
 
 Bentuk kotak tidak bisa dibuat oleh `circle` layer; pakai symbol layer
 dengan ikon yang didaftarkan sekali lewat `map.addImage()`, bukan berkas
@@ -870,6 +874,8 @@ warna.
 (peta menampilkan wilayah saja). Saat kombinasi berubah, layer
 disembunyikan lewat `visibility`, bukan dibongkar-pasang — supaya tidak
 ada kedip dan posisi titik tidak pernah bergeser antar-kombinasi.
+Sejak 2026-12-20 hanya Titik KTP yang nyala bawaan. Sakelar Servis/Pengiriman yang dinyalakan
+tanpa data memberi pesan bahwa datanya belum ada.
 
 **Radius KPI sebagai alat verifikasi.** Saat pengguna membuka drill-down
 satu Nomor Mesin, peta menggambar lingkaran radius KPI Jarak di sekitar

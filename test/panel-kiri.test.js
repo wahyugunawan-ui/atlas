@@ -12,7 +12,7 @@ const elements = {};
 const kelas = {};
 for (const id of ['map-shell', 'kelurahanDetailPanel', 'kelurahanDetailBack', 'kelurahanDetailTitle',
   'kelurahanDetailMeta', 'kelurahanDetailJenis', 'kelurahanDetailList', 'kelurahanDetailSummary',
-  'ringkas-utama', 'fs-ringkas-utama', 'district-trend-chart', 'legend-card', 'legend-title', 'legend']) {
+  'ringkas-utama', 'fs-ringkas-utama', 'district-trend-chart', 'legend']) {
   kelas[id] = new Set();
   elements[id] = { innerHTML: '', textContent: '', style: {}, classList: {
     add: (...c) => c.forEach((x) => kelas[id].add(x)),
@@ -185,15 +185,17 @@ global.ApexCharts = class { render() {} destroy() {} };
   assert.match(elements.kelurahanDetailList.innerHTML, /Total Penjualan Dealer<\/div><div[^>]*>0<\/div>/,
     'ringkasan karesidenan lain ikut menghitung penjualan karesidenan yang salah');
 
-  /* --- 6. legenda disembunyikan selama Kec. dipilih (revisi no. 6) --- */
+  /* --- 6. kelas warna disembunyikan selama Kec. dipilih; sisa legenda tetap (2026-12-20) --- */
   const render = await import(url('render.js'));
   const breaks = [0, 1, 2, 3, 4];
   pageFilters().districtCode = 'ALL';
   render.renderLegend({ KA: 5 }, breaks, 'unit');
-  assert.equal(elements['legend-card'].style.display, '', 'legenda harus tampil tanpa Kec. terpilih');
+  assert.match(elements.legend.innerHTML, /Jumlah Unit per Kecamatan[\s\S]*Hijau/, 'kelas warna harus tampil tanpa Kec. terpilih');
   pageFilters().districtCode = 'KA';
   render.renderLegend({ KA: 5 }, breaks, 'unit');
-  assert.equal(elements['legend-card'].style.display, 'none', 'legenda harus tersembunyi saat Kec. dipilih');
+  assert.doesNotMatch(elements.legend.innerHTML, /Jumlah Unit per Kecamatan|Hijau/, 'satu kecamatan tampil: kelas warnanya tidak menjelaskan apa-apa');
+  assert.match(elements.legend.innerHTML, /Titik KTP[\s\S]*/, 'legenda titik dan ikon harus tetap ada saat Kec. dipilih');
+  assert.match(elements.legend.innerHTML, /marker-outlet dealer/);
   pageFilters().districtCode = 'ALL';
 
   /* --- 7. dummy pos: hanya untuk pos tanpa angka nyata, jumlahnya tepat sisa --- */

@@ -679,13 +679,13 @@ function test() {
     .replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
   assert.match(mapTanpaKomentarBaru, /id: 'kec-garis-kosong', type: 'line', source: 'kec'/,
     'lapisan garis kecamatan kosong (kec-garis-kosong) hilang');
-  assert.match(mapTanpaKomentarBaru, /'line-color': '#94a3b8'/,
+  assert.match(mapTanpaKomentarBaru, /'line-color': MAP_COLORS\.emptyDistrictLine/,
     'garis kecamatan kosong tidak lagi abu-abu');
-  assert.match(mapTanpaKomentarBaru, /id: 'kec-garis', type: 'line', source: 'kec',\s*paint: \{ 'line-color': '#ffffff'/,
+  assert.match(mapTanpaKomentarBaru, /id: 'kec-garis', type: 'line', source: 'kec',\s*paint: \{ 'line-color': MAP_COLORS\.districtLine/,
     'garis kecamatan berisi tidak lagi putih');
   assert.match(mapTanpaKomentarBaru, /\{ warna, kosong: cls < 0 \}/,
     'paintChoropleth tidak lagi menandai kecamatan kosong di feature-state');
-  assert.match(mapTanpaKomentarBaru, /\['kec-garis', 'kec-garis-kosong', 'kec-nama'\]/,
+  assert.match(mapTanpaKomentarBaru, /\['kec-garis', 'kec-garis-kosong', 'kec-nama'(, 'kec-status')?\]/,
     'garis abu-abu tidak ikut sakelar "Batas dan Nama Kecamatan"');
 
   // Fitur yang DIHAPUS 2026-10-11 tidak boleh hidup lagi di map.js: titik penjualan
@@ -946,20 +946,25 @@ function test() {
   assert.ok(!/id="legend-dealer"/.test(html), 'bagian Dealer (legend-dealer) muncul lagi');
   assert.ok(!/<summary[^>]*>Dealer<\/summary>/.test(html),
     'bagian "Dealer" di dasar Opsi Peta muncul lagi');
-  assert.match(html, /<details id="legend-card"[^>]*>\s*<summary[^>]*><span id="legend-title">/,
+  assert.match(html, /<details id="legend-card"[^>]*>\s*<summary[^>]*>Legenda<\/summary>/,
     'legenda tidak lagi dilipat di kartunya sendiri');
   assert.ok(!/<details id="legend-card"[^>]*open/.test(html),
     'lipatan legenda terbuka secara bawaan');
   assert.ok(!/id="legend"/.test(opsiBlok), 'legenda masih tertinggal di dalam panel Opsi Peta');
   // Isi Opsi Peta: titik penjualan, radius KPI, dan mode heatmap "Per Nilai Kontribusi"
-  // dihapus; tiga titik sumber NYALA bawaan; saklar status kelompok relatif nyala bawaan.
+  // dihapus; titik KTP dan saklar status kelompok relatif NYALA bawaan. Servis dan Pengiriman
+  // MATI bawaan sejak 2026-12-20 (permintaan tim).
   ['opt-jual', 'opt-kpi-jarak', 'setHeatmapMode', 'hm-fixed', 'Per Nilai Kontribusi',
     'Titik Penjualan', 'Radius KPI'].forEach((kata) => {
     assert.ok(!html.includes(kata), `"${kata}" muncul lagi di index.html`);
   });
-  ['opt-titik-ktp', 'opt-titik-servis', 'opt-titik-kirim', 'opt-status-relatif'].forEach((id) => {
+  ['opt-titik-ktp', 'opt-status-relatif'].forEach((id) => {
     assert.match(html, new RegExp(`id="${id}" checked `),
       `${id} tidak lagi NYALA bawaan`);
+  });
+  ['servis', 'kirim'].forEach((jenis) => {
+    assert.match(html, new RegExp(`id="opt-titik-${jenis}" onchange="toggleFusionPoints\\('${jenis}'\\)"`),
+      `titik ${jenis} tidak lagi MATI bawaan, atau sakelarnya tidak menyebut jenisnya`);
   });
   assert.match(html, /<summary[^>]*>Status Kelompok Relatif<\/summary>/,
     'bagian "Status Kelompok Relatif" hilang dari Opsi Peta');
@@ -1377,8 +1382,8 @@ function test() {
   // Garis dan nama kecamatan di luar yang terkait disembunyikan lewat filter lapisan.
   assert.ok(/relatedDistricts/.test(source['map.js']) && /hasScopeFilter\(\)/.test(source['map.js']),
     'map.js tidak menghitung kecamatan terkait filter');
-  assert.ok(/\['kec-garis', 'kec-garis-kosong', 'kec-nama'\]\.forEach\(\(id\) => \{\s*if \(S\.map\.getLayer\(id\)\) S\.map\.setFilter\(id, filter\)/
-    .test(source['map.js']), 'ketiga lapisan kecamatan tidak sama-sama disaring');
+  assert.ok(/\['kec-garis', 'kec-garis-kosong', 'kec-nama', 'kec-status'\]\.forEach\(\(id\) => \{\s*if \(S\.map\.getLayer\(id\)\) S\.map\.setFilter\(id, filter\)/
+    .test(source['map.js']), 'lapisan garis, nama, dan status kecamatan tidak sama-sama disaring');
   assert.ok(/kecTerkait = hasScopeFilter\(\) \? hitungKecamatanTerkait\(\[\.\.\.kontribusi\.keys\(\)\]\) : null;\s*terapkanBatasKecamatan\(\);/
     .test(source['map.js']),
     'paintChoropleth tidak menerapkan batas kecamatan terkait');
@@ -1389,14 +1394,20 @@ function test() {
   assert.ok(/export function setGroupPaint[\s\S]{0,300}terapkanBatasKecamatan\(\)/.test(source['map.js']),
     'mode edit ring tidak memulihkan seluruh garis kecamatan (kecamatan baru tak bisa dipilih)');
 
-  // 2. Legenda ("jumlah unit per kecamatan") di kiri-bawah, ringkas, dan bergeser ke kanan
-  //    panel rincian waktu panel itu terbuka (kalau tidak, panelnya menutup legenda).
-  assert.match(html, /<details id="legend-card"[^>]*style="[^"]*left:7\.75rem;[^"]*bottom:1\.25rem/,
+  // 2. Legenda + tombol status di kiri-bawah, selebar isinya, dan bergeser ke kanan panel
+  //    rincian waktu panel itu terbuka (kalau tidak, panelnya menutup legenda). Barisnya dibatasi
+  //    atas-bawah dan kartunya setinggi-tingginya baris itu: peta menciut waktu baris dealer
+  //    dibuka, dan kartu yang tidak dibatasi keluar dari kotak peta.
+  assert.match(html, /<div id="legend-baris"[^>]*style="left:7\.75rem;top:[\d.]+rem;bottom:1\.25rem"/,
     'legenda tidak lagi di kiri-bawah peta');
-  assert.match(html, /<details id="legend-card"[^>]*style="[^"]*width:max-content;[^"]*max-width:13rem/,
-    'legenda kembali melebar — harus selebar isinya dengan batas 13rem');
-  assert.match(html, /#map-shell\.panel-terbuka #legend-card \{ left: 26\.5rem !important; \}/,
+  assert.match(html, /<details id="legend-card"[^>]*style="width:max-content;/, 'legenda tidak selebar isinya');
+  assert.match(html, /#map-shell #legend-card \{ max-height: 100%; overflow-y: auto; \}/,
+    'legenda yang dibuka bisa keluar dari kotak peta');
+  assert.match(html, /#legend-baris \{ pointer-events: none; \}/, 'kotak kosong di atas legenda menahan klik ke peta');
+  assert.match(html, /#map-shell\.panel-terbuka #legend-baris \{ left: 26\.5rem !important; \}/,
     'legenda tidak bergeser dari bawah panel rincian yang terbuka');
+  assert.match(html, /onclick="toggleDistrictStatus\(\)" id="btn-status-kec" aria-pressed="false"/,
+    'tombol mata (status ring per kecamatan) hilang atau menyala bawaan');
   assert.ok(/classList\.add\('panel-terbuka'\)/.test(source['tables.js']) &&
     /classList\.remove\('panel-terbuka'\)/.test(source['tables.js']),
     'tables.js tidak lagi menyalakan/mematikan panel-terbuka di #map-shell');

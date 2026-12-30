@@ -33,6 +33,34 @@ export const RAMP = ['#cde2fb', '#9ec5f4', '#5598e7', '#256abf', '#104281'];
  */
 export const COLOR_EMPTY = 'rgba(0, 0, 0, 0)';
 
+/**
+ * Warna lambang di peta selain kelas volume. SATU tempat, dibaca map.js (yang menggambar)
+ * dan legenda (render.js, yang menjelaskan): legenda yang menyimpan salinan warnanya sendiri
+ * akan menyebut warna lama begitu petanya diganti (2026-12-20).
+ *
+ * Servis kuning dan pengiriman hijau "green screen" permintaan tim 2026-12-20; sebelumnya
+ * merah muda dan kosong berpinggir kuning. Ring dan Kec. Tercover sama dengan RING_COLORS
+ * dan COVERAGE_COLORS di rings.js (editornya).
+ */
+export const MAP_COLORS = {
+  home: '#0f172a',                                   // sorotan Lokasi
+  ring: { 1: '#0b2f6b', 2: '#3b6fc4', 3: '#93b4e6' }, // sorotan Ring 1-3 dealer
+  coverage: { 1: '#0891b2', 2: '#ca8a04' },          // sorotan Kec. Tercover pos
+  others: '#64748b',
+  violation: '#dc2626',
+  districtLine: '#ffffff',
+  emptyDistrictLine: '#94a3b8',                      // kecamatan tanpa penjualan
+  selectedLine: '#0b2f6b',
+  cityLine: '#e2231a',
+  ktp: '#dc2626',
+  service: '#facc15',
+  serviceLine: '#713f12',
+  delivery: '#00d646',
+  deliveryLine: '#00702a',
+  marker: '#0b2f6b',                                 // ikon dealer dan pos
+  status: '#fbbf24',                                 // label status kecamatan
+};
+
 /** Dealer yang tidak dikenal. Tidak pernah dikarang jadi warna acak. */
 export const COLOR_UNKNOWN = '#c3c2b7';
 

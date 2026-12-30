@@ -131,7 +131,7 @@ const collection = (features) => ({ type: 'FeatureCollection', features });
     assert.match(await page.locator('#kelurahanDetailList').textContent(), /Dealer dan Kontribusi ke Kabupaten/);
     assert.match(await page.locator('#kelurahanDetailList').textContent(), /Dealer Contoh 2/);
     assert.match(await page.locator('#kelurahanDetailList').textContent(), /Pelanggaran Wilayah/);
-    assert.match(await page.locator('#ringkas-utama').textContent(), /Kabupaten/);
+    assert.match(await page.locator('#ringkas-utama').textContent(), /Dealer Contoh 1[\s\S]*Grand Total/);
     assert.deepEqual(errors, [], 'interaksi tanpa galat JavaScript');
     if (process.argv[2]) await page.screenshot({ path: path.resolve(process.argv[2]), fullPage: true });
     console.log('OK panel-browser — dropdown/poligon dua arah, Detail, Undo, ring hanya terpilih, statistik stabil, warna seragam, layar penuh, nol galat JS');

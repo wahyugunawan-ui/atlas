@@ -2,16 +2,16 @@
  * KPI, legenda, treemap, dan panel peringkat.
  */
 import {
-  RAMP, classRanges, dealerColor, percentileBreaks,
+  MAP_COLORS, RAMP, classRanges, dealerColor, percentileBreaks,
 } from './colors.js';
-import { $, esc, formatNumber, formatPercent, sumBy } from './dom.js';
+import { $, displayCityName, esc, formatNumber, formatPercent, sumBy } from './dom.js';
 import {
-  activeRows, applyScope, clearScope, dealerCityOf, dealerRegionInfo, pageFilters, periodRows, scopeLabel,
-  scopeValue,
+  activeRows, applyScope, clearScope, dealerCityOf, dealerRegionInfo, pageFilters, periodRows, regionDealerCodes,
+  scopeLabel, scopeValue,
 } from './filters.js';
 export { dealerRegionInfo };
 import { KARESIDENAN, MAIN_DEALER_NAME } from './config.js';
-import { releaseRingStrip, ringStripHtml, showRingStrip } from './ring-table.js';
+import { releaseRingStrip, showRingStrip } from './ring-table.js';
 import {
   contributionsByOutlet, contributionsByDistrict, dealerRingSplit, dealerRingTable, dealersByRingCategory, groupSplit,
   POSISI_LABEL, posContributionInDealer, posSalesTotals, dummyPosShares, relativePosition, ringCells, contributionPercent,
@@ -42,7 +42,7 @@ const MAP_TIER_TEXT_COLOR = [
 ];
 
 /**
- * Judul panel legenda. Saklar "Status Kelompok Relatif" (S.statusRelatif, bawaan NYALA)
+ * Judul bagian "warna wilayah" di legenda. Saklar "Status Kelompok Relatif" (S.statusRelatif, bawaan NYALA)
  * menentukan satuannya: nyala = kelas persentil dari Kontribusi Penjualan; mati = kelas
  * dari jumlah unit mutlak (lihat paintChoropleth() di map.js, yang menentukan `satuan`).
  */
@@ -50,8 +50,61 @@ function legendTitle(satuan) {
   return satuan === 'unit' ? 'Jumlah Unit per Kecamatan' : 'Status Kelompok Relatif';
 }
 
+/** Satu baris legenda: lambang (HTML tetap dari kode ini) + keterangan. */
+const barisLegenda = (lambang, teks, kelas = '', judul = '') =>
+  `<div class="lg-baris${kelas ? ' ' + kelas : ''}"${judul ? ` title="${esc(judul)}"` : ''}>` +
+  `<span class="lg-lambang">${lambang}</span><span>${esc(teks)}</span></div>`;
+const kotakWarna = (warna, gaya = '') =>
+  `<span style="width:14px;height:14px;border-radius:4px;background:${warna};${gaya}"></span>`;
+const garisWarna = (warna, tebal) =>
+  `<span style="width:16px;height:${tebal}px;background:${warna};box-shadow:0 0 0 .5px rgba(15,23,42,.35)"></span>`;
+const titikWarna = (warna, gaya = '') =>
+  `<span style="width:9px;height:9px;background:${warna};${gaya}"></span>`;
+// Marker SUNGGUHAN dari outlets.js (kelas yang sama, dikecilkan), jadi bentuknya ikut berubah
+// kalau gaya markernya diganti: dealer segitiga, pos lingkaran. Penunjuk kursornya dimatikan.
+const ikonMarker = (kelas, ikon) =>
+  '<span style="width:16px;height:16px;display:flex;align-items:center;justify-content:center;flex-shrink:0">' +
+  `<span class="marker-outlet ${kelas}" style="background:${MAP_COLORS.marker};transform:scale(.58);flex-shrink:0;pointer-events:none">` +
+  `<i class="ph-fill ${ikon}"></i></span></span>`;
+
 /**
- * Legenda persentil.
+ * Bagian legenda yang tidak bergantung pada data: garis, sorotan ring, titik, ikon
+ * (2026-12-20). Warnanya MAP_COLORS, tabel yang sama dengan yang dipakai map.js menggambar.
+ * Sorotan mengikuti tombol yang sedang tersedia di atas peta: Kec. Tercover waktu satu pos
+ * dipilih, ring dealer selain itu. Titik/ikon yang sakelarnya mati diredupkan CSS (kelas lg-*).
+ *
+ * @return {{garis: string, sorotan: string, titik: string, ikon: string}}
+ */
+function legendSymbols() {
+  const M = MAP_COLORS;
+  const judul = (teks) => `<div class="lg-judul">${esc(teks)}</div>`;
+  const pos = scopeValue('pos') !== 'ALL';
+  const sorot = (warna) => kotakWarna(warna, 'opacity:.75;');
+  return {
+    garis: judul('Garis batas') +
+      barisLegenda(garisWarna(M.districtLine, 2), 'Batas kecamatan', 'lg-batas-kec') +
+      barisLegenda(garisWarna(M.cityLine, 2), 'Batas kabupaten', 'lg-batas-kab') +
+      barisLegenda(garisWarna(M.selectedLine, 3), 'Kecamatan dipilih'),
+    sorotan: judul(pos ? 'Sorotan Kec. Tercover' : 'Sorotan ring dealer') +
+      barisLegenda(sorot(M.home), 'Lokasi', '', `Kecamatan tempat ${pos ? 'pos' : 'dealer'} berada`) +
+      (pos
+        ? barisLegenda(sorot(M.coverage[1]), 'Tercover 1') + barisLegenda(sorot(M.coverage[2]), 'Tercover 2')
+        : barisLegenda(sorot(M.ring[1]), 'Ring 1') + barisLegenda(sorot(M.ring[2]), 'Ring 2') +
+          barisLegenda(sorot(M.ring[3]), 'Ring 3') +
+          barisLegenda(sorot(M.others), 'Others', '', 'Di luar ring, masih di kabupaten dealer atau berbatasan langsung') +
+          barisLegenda(sorot(M.violation), 'Pelwil', '', 'Pelanggaran Wilayah: di luar ring dan di luar kabupaten dealer')),
+    titik: judul('Titik (per orang)') +
+      barisLegenda(titikWarna(M.ktp, 'border-radius:999px;'), 'Titik KTP', 'lg-ktp', 'Konsumen menurut desa di KTP') +
+      barisLegenda(titikWarna(M.service, `outline:1px solid ${M.serviceLine};`), 'Titik servis', 'lg-servis') +
+      barisLegenda(titikWarna(M.delivery, `border-radius:999px;outline:1.5px solid ${M.deliveryLine};`), 'Titik pengiriman', 'lg-kirim'),
+    ikon: judul('Ikon') +
+      barisLegenda(ikonMarker('dealer', 'ph-buildings'), 'Dealer', 'lg-dealer') +
+      barisLegenda(ikonMarker('pos', 'ph-storefront'), 'Pos', 'lg-pos'),
+  };
+}
+
+/**
+ * Legenda seluruh lambang peta (2026-12-20); sebelumnya hanya kelas persentil.
  *
  * Rentang tiap kelas diambil dari nilai yang benar-benar jatuh di kelas itu, bukan
  * dihitung dari batasnya — lihat classRanges() di colors.js untuk alasannya.
@@ -62,17 +115,20 @@ function legendTitle(satuan) {
  * dari titik yang ada. Mode "interval tetap / Per Nilai Kontribusi" dihapus 2026-10-11.
  */
 export function renderLegend(perDistrict, breaks, satuan) {
-  if ($('legend-title')) $('legend-title').textContent = legendTitle(satuan);
-  // Kartu legenda disembunyikan selama Kec. dipilih (2026-11-14, revisi no. 6): cuma satu
-  // kecamatan yang tampil, jadi legenda kelasnya tidak menjelaskan apa-apa.
-  const kartu = $('legend-card');
-  if (kartu) kartu.style.display = pageFilters().districtCode !== 'ALL' ? 'none' : '';
+  const lambang = legendSymbols();
+  // Selama Kec. dipilih cuma satu kecamatan yang tampil, jadi kelas warnanya tidak menjelaskan
+  // apa-apa (2026-11-14, revisi no. 6). Sejak 2026-12-20 hanya bagian kelas itu yang hilang,
+  // bukan seluruh kartu: titik, ikon, dan garis tetap perlu dijelaskan.
+  if (pageFilters().districtCode !== 'ALL') {
+    $('legend').innerHTML = `<div>${lambang.garis}${lambang.ikon}</div><div>${lambang.titik}</div>`;
+    return;
+  }
 
   const values = Object.values(perDistrict).filter((v) => v > 0);
-  // Baris "No Sales" beserta hitungannya DIBUANG 2026-09-20 (permintaan tim). Kecamatan
-  // tanpa penjualan tetap terlihat di peta (tanpa isian, garis abu-abu); yang hilang
-  // cuma satu baris legenda yang selalu jadi angka terbesar di kotak itu dan menarik
-  // perhatian dari lima kelas yang justru mau dibandingkan.
+  // Baris "No Sales" beserta HITUNGANNYA dibuang 2026-09-20 (permintaan tim): selalu jadi
+  // angka terbesar di kotak itu dan menarik perhatian dari lima kelas yang mau dibandingkan.
+  // Lambangnya kembali 2026-12-20 tanpa hitungan ("Tanpa penjualan"), karena legenda sekarang
+  // menjelaskan semua yang terlihat di peta.
 
   // Satuannya ikut menentukan cara angkanya ditulis: unit mutlak jadi bilangan biasa,
   // kontribusi jadi persen. Dioper dari paintChoropleth(), bukan ditebak dari state —
@@ -88,24 +144,25 @@ export function renderLegend(perDistrict, breaks, satuan) {
     '41–60% dari titik yang ada', '61–80% dari titik yang ada',
     '81–100% dari titik yang ada'];
 
-  $('legend').innerHTML =
+  const kelas = `<div class="lg-judul">${esc(legendTitle(satuan))}</div>` +
     RAMP.map((color, i) =>
-      `<div class="flex items-center gap-2 text-[11px] ${ranges[i].empty ? 'text-slate-300' : 'text-slate-600'}" ` +
-      `title="${esc(TIER_INFO[i])}">` +
-      `<span class="w-3.5 h-3.5 rounded shrink-0" style="background:${color}"></span>` +
-      `<span class="flex-1 font-semibold ${ranges[i].empty ? 'text-slate-300' : MAP_TIER_TEXT_COLOR[i]}">${
+      `<div class="lg-baris ${ranges[i].empty ? 'text-slate-300' : ''}" title="${esc(TIER_INFO[i])}">` +
+      `<span class="lg-lambang">${kotakWarna(color)}</span>` +
+      `<span class="flex-1 ${ranges[i].empty ? 'text-slate-300' : MAP_TIER_TEXT_COLOR[i]}">${
         esc(MAP_TIER_LABEL[i])}</span>` +
       `<span class="mono ${ranges[i].empty ? 'text-slate-300' : 'text-slate-400'}">${esc(ranges[i].label)}</span></div>`).join('') +
-    `<p class="text-[10px] text-slate-400 pt-1.5 leading-snug">` +
+    barisLegenda(kotakWarna('transparent', `border:1.5px solid ${MAP_COLORS.emptyDistrictLine};`), 'Tanpa penjualan') +
+    // Kalimatnya sengaja pendek: paragraf panjang membuat kartunya tinggi menutupi peta.
+    // Alasan memakai unit mutlak di lingkup sempit ada di komentar paintChoropleth() (map.js).
+    '<p class="lg-catatan">' +
     (used < RAMP.length && values.length
       ? `Sebarannya terlalu sempit untuk lima kelas — ${used} kelas terpakai. ` : '') +
-    // Kalimatnya sengaja pendek: kartu legenda di kiri bawah peta selebar isinya (maks 13 rem),
-    // dan paragraf panjang membuatnya tinggi menutupi peta. Alasan memakai unit mutlak di
-    // lingkup sempit ada di komentar paintChoropleth() (map.js).
     (perUnit
       ? 'Kelas dari jumlah unit per kecamatan pada filter aktif.'
       : 'Kelas dari sebaran Kontribusi Penjualan yang tampil.') +
     '</p>';
+  $('legend').innerHTML = `<div>${kelas}</div><div>${lambang.sorotan}${lambang.ikon}</div>` +
+    `<div>${lambang.titik}${lambang.garis}</div>`;
 }
 /* ==========================================================================
    ANALISIS PERFORMA POS DEALER
@@ -557,93 +614,77 @@ function scopeSummary(rows) {
 }
 
 /**
- * Kartu ringkasan UTAMA di puncak halaman Sales Analytics — menggantikan 4 KPI
- * statis (Dealer Aktif/Total Penjualan/Kelurahan Terlayani/Kelurahan Kosong) yang
- * sebelumnya SELALU sama nilainya berapa pun filternya. Sejak 2026-08-31 malam
- * ikut scope, sama seperti scopeSummary() (ringkas-jangkauan, panel Performa) —
- * TAPI field-nya beda: scope dealer di sini TANPA pecahan Ring/Coverage (dikonfirmasi
- * user, kartu atas sengaja ringkas — rincian ring/coverage cukup di satu tempat),
- * scope pos SAMA PERSIS posScopeSummary() (kedelapan Coverage-nya, dikonfirmasi
- * user waktu perencanaan).
- *
- * Kota dan "Semua" SENGAJA sama (baseScopeSummary) — dikonfirmasi user: tanpa
- * filter dihitung dari SELURUH data, kartunya tetap 4 field yang sama.
+ * Kartu ringkasan KECAMATAN, menggantikan tabel ring selama satu kecamatan dibuka: yang sedang
+ * dibaca kecamatannya, dan tabel dealer sekabupaten tidak menjawab itu.
  */
-function topScopeSummary(rows) {
+function districtSummaryHtml(code) {
+  const district = S.districtByCode[code] || {};
+  // Kec. sudah terisi kecamatan ini, jadi activeRows() biasa hanya memuat kecamatan itu;
+  // penyebut kontribusi harus seluruh kabupaten, maka dihitung tanpa saringan Kec.
+  const rows = activeRows(undefined, { tanpaKecamatan: true });
+  const own = rows.filter((r) => r.district === code);
+  const units = own.reduce((sum, r) => sum + r.units, 0);
+  const cityTotal = rows.filter((r) => (S.districtByCode[r.district] || {}).cityCode === district.cityCode)
+    .reduce((sum, r) => sum + r.units, 0);
+  return summaryGridHtml([
+    { label: 'Kecamatan', value: district.name || '—' },
+    { label: 'Total Penjualan', value: formatNumber(units) },
+    { label: 'Kontribusi ke Kabupaten', value: formatPercent(contributionPercent(units, cityTotal)) },
+    { label: 'Total Dealer', value: formatNumber(new Set(own.map((r) => r.dealer)).size) },
+  ]);
+}
+
+/**
+ * Isi tabel ring di kotak ringkasan: dealer yang terdaftar di Kabupaten terpilih, atau
+ * Karesidenan terpilih, atau semua dealer Astra Motor Yogyakarta bila keduanya "Semua".
+ *
+ * Sejak 2026-12-20 MENGIKUTI filter wilayah (permintaan tim), membalikkan keputusan
+ * 2026-12-18 "selalu semua dealer". Memilih dealer mengisi Kabupaten-nya, jadi tabelnya
+ * menyempit ke dealer sekabupaten; Contr. dan Grand Total dihitung terhadap dealer yang tampil.
+ *
+ * Filter dealer/pos TIDAK mengecilkan barisnya (periodRows(), bukan activeRows()): tabel
+ * berisi satu dealer 100% tidak membandingkan apa-apa. Dealer terpilih hanya disorot, dan
+ * tetap ikut walau terdaftar di luar kabupaten yang aktif (bisa terjadi sesudah mengeklik
+ * kecamatan di kabupaten lain), supaya dealer yang sedang dianalisis tidak hilang.
+ *
+ * @return {{table, rows, focusCode: string|null, basis: string}}
+ */
+export function regionRingContext() {
+  const f = pageFilters();
+  const view = S.panelView;
+  const city = view && view.kind === 'city' ? view.code : f.cityCode;
+  const dealer = scopeValue('dealer');
+  const focusCode = dealer !== 'ALL' && S.dealerByCode[dealer] ? dealer : null;
+
+  let codes = regionDealerCodes({ ...f, cityCode: city });
+  if (!codes) {
+    const cities = new Set(Object.values(KARESIDENAN).flatMap((k) => k.cities));
+    codes = S.dealers.filter((d) => cities.has(d.cityCode)).map((d) => d.code);
+  }
+  if (focusCode && !codes.includes(focusCode)) codes = [...codes, focusCode];
+
+  const ikut = new Set(codes);
+  const rows = periodRows().filter((r) => ikut.has(r.dealer));
+  const basis = city !== 'ALL' ? displayCityName(S.cityNames[city] || city)
+    : f.kares !== 'ALL' ? KARESIDENAN[f.kares].label : MAIN_DEALER_NAME;
+  return { rows, focusCode, basis,
+    table: dealerRingTable(rows, (code) => ({ ringMap: S.dealerRings[code], info: dealerRegionInfo(code) }), codes) };
+}
+
+/**
+ * Kotak ringkasan di atas peta (#ringkas-utama) dan di bawah peta layar penuh
+ * (#fs-ringkas-utama): isinya selalu sama.
+ */
+export function renderTopSummary() {
+  const wadah = [$('ringkas-utama'), $('fs-ringkas-utama')].filter(Boolean);
   const view = S.panelView;
   if (view && view.kind === 'district') {
-    const district = S.districtByCode[view.code] || {};
-    // Kec. sudah terisi kecamatan ini, jadi `rows` hanya memuat kecamatan itu; penyebut
-    // kontribusi harus seluruh kabupaten, maka dihitung ulang tanpa saringan Kec.
-    rows = activeRows(undefined, { tanpaKecamatan: true });
-    const own = rows.filter((r) => r.district === view.code);
-    const units = own.reduce((sum, r) => sum + r.units, 0);
-    const cityTotal = rows.filter((r) => (S.districtByCode[r.district] || {}).cityCode === district.cityCode)
-      .reduce((sum, r) => sum + r.units, 0);
-    const contribution = contributionPercent(units, cityTotal);
-    return summaryGridHtml([
-      { label: 'Kecamatan', value: district.name || '—' },
-      { label: 'Total Penjualan', value: formatNumber(units) },
-      { label: 'Kontribusi ke Kabupaten', value: formatPercent(contribution) },
-      { label: 'Total Dealer', value: formatNumber(new Set(own.map((r) => r.dealer)).size) },
-    ]);
-  }
-  if ((view && view.kind === 'city') || scopeValue('kota') !== 'ALL' && scopeValue('dealer') === 'ALL') {
-    const city = view && view.kind === 'city' ? view.code : scopeValue('kota');
-    const own = rows.filter((r) => dealerCityOf(r.dealer) === city);
-    return summaryGridHtml([
-      { label: 'Kabupaten', value: S.cityNames[city] || '—' },
-      { label: 'Total Penjualan Dealer', value: formatNumber(own.reduce((sum, r) => sum + r.units, 0)) },
-      { label: 'Dealer Terdaftar', value: formatNumber(S.dealers.filter((d) => d.cityCode === city).length) },
-      { label: 'Kecamatan Terlayani', value: formatNumber(new Set(own.map((r) => r.district)).size) },
-    ]);
-  }
-  if (scopeValue('pos') !== 'ALL') return posScopeSummary(rows);
-  if (scopeValue('dealer') !== 'ALL') {
-    return summaryGridHtml(dealerScopeBaseCells(rows, scopeValue('dealer')));
-  }
-  return baseScopeSummary(rows);
-}
-
-/**
- * Dealer yang barisnya ditampilkan strip atas sebagai tabel ring; null = strip berisi kartu.
- * Dealer terpilih (lewat filter, marker, baris panel, atau pos miliknya) menang atas kartu
- * kabupaten; panel kecamatan tetap kartu kecamatan karena itu yang sedang dibaca.
- */
-export function topStripDealer() {
-  const view = S.panelView;
-  if (view && view.kind === 'district') return null;
-  const code = scopeValue('dealer');
-  return code !== 'ALL' && S.dealerByCode[code] ? code : null;
-}
-
-/**
- * Tabel ring SEMUA dealer Astra Motor Yogyakarta (seluruh karesidenan) pada periode aktif —
- * sama dengan Detail Ring per Dealer tanpa filter wilayah. Sengaja TIDAK ikut filter
- * dealer/pos/kabupaten: memilih dealer mengisi Kabupaten-nya, dan tabel yang menyusut ke
- * dealer satu kabupaten (atau ke satu dealer 100%) tidak bisa dibandingkan dan tidak bisa
- * "digulir ke dealer lain". Contr. = porsi dealer terhadap total semua dealer itu.
- */
-export function mainDealerRingTable(focusCode) {
-  const cities = new Set(Object.values(KARESIDENAN).flatMap((k) => k.cities));
-  const include = S.dealers.filter((d) => cities.has(d.cityCode) || d.code === focusCode).map((d) => d.code);
-  const ikut = new Set(include);
-  const rows = periodRows().filter((r) => ikut.has(r.dealer));
-  return dealerRingTable(rows, (code) => ({ ringMap: S.dealerRings[code], info: dealerRegionInfo(code) }), include);
-}
-
-export function renderTopSummary(rows) {
-  // #fs-ringkas-utama (strip di atas kartu dealer/pos, layar penuh) menampilkan
-  // ringkasan yang SAMA — sebelumnya angka ini hilang begitu masuk layar penuh.
-  const wadah = [$('ringkas-utama'), $('fs-ringkas-utama')].filter(Boolean);
-  const dealer = topStripDealer();
-  if (dealer) {
-    const html = ringStripHtml(mainDealerRingTable(dealer), dealer, MAIN_DEALER_NAME);
-    wadah.forEach((el) => showRingStrip(el, html));
+    const html = districtSummaryHtml(view.code);
+    releaseRingStrip(wadah);
+    wadah.forEach((el) => { el.innerHTML = html; });
     return;
   }
-  const html = topScopeSummary(rows);
-  wadah.forEach((el) => { releaseRingStrip(el); el.innerHTML = html; });
+  showRingStrip(wadah, regionRingContext());
 }
 
 export function renderPerformance(rows) {
@@ -936,8 +977,8 @@ export function dealerCardHtml(compact) {
   }
 
   const cells = [{ label: 'Pos', value: posValue }, kontribusi, posisiRelatif, ...cabang];
-  // Kartu ringkas (strip di bawah peta layar penuh, DAN #kelurahanDetailSummary
-  // di panel kiri w-96 mode biasa) — dua baris: Baris 1 = avatar + JUDUL (nama
+  // Kartu ringkas (#kelurahanDetailSummary di panel kiri; strip di bawah peta layar penuh
+  // yang dulu juga memakainya dihapus 2026-12-20) — dua baris: Baris 1 = avatar + JUDUL (nama
   // pos kalau scope pos aktif, kalau tidak nama dealer) + subjudul nama dealer
   // induk (cuma muncul kalau judulnya nama pos — dealer scope saja tidak perlu
   // subjudul) + tombol Tutup (ikon X, pojok kanan). Baris 2 = grid stat, sel
@@ -1002,14 +1043,6 @@ export function renderDealerCard() {
     card.innerHTML = full;
     card.style.borderColor = dealerColor(S.registry, code);
   }
-
-  // Versi ringkas di atas peta: bentuk yang sama setinggi 245 px menutupi sebagian
-  // besar wilayah yang justru sedang dilihat.
-  const floating = $('fs-kartu');
-  if (!floating) return;
-  const compact = dealerCardHtml(true);
-  floating.classList.toggle('hidden', !compact);
-  if (compact) floating.innerHTML = compact;
 }
 
 export function closeDealerCard() {

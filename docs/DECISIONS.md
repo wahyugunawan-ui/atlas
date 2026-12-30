@@ -4928,3 +4928,54 @@ Daftar tetap yang urut Total Sales juga membuat posisi baris sekaligus menunjukk
 
 - Panel kecamatan menang atas strip (kartu kecamatan tetap tampil).
 - Bila user ingin tabelnya dibatasi ke karesidenan dealer, cukup ubah `mainDealerRingTable()`.
+
+## [2026-12-20] Kotak ringkasan mengikuti Kares/Kabupaten; satu kotak, bukan dua
+
+**Menggantikan** "[2026-12-18] Strip atas saat dealer dipilih = tabel ring SEMUA dealer, bukan
+dealer sekabupaten".
+
+**Keputusan.**
+
+- Kotak ringkasan menampilkan dealer yang terdaftar di Kabupaten atau Karesidenan terpilih, dan
+  selalu berupa tabel, juga tanpa dealer terpilih. Contr. dihitung terhadap dealer yang tampil.
+- Filter Dealer dan Pos tetap TIDAK menyempitkannya: dealer terpilih hanya disorot.
+- Kartu dealer di bawahnya (kotak merah) dihapus.
+- Klik baris membuka kecamatan, klik nama memilih dealer.
+
+**Alasan.** User meminta daftar dealer mengikuti filter wilayah. Kekhawatiran lama, yaitu tabel
+menyusut ke satu dealer 100%, tetap dicegah karena hanya filter wilayah yang berlaku. Dua kotak
+di bawah peta juga membuat peta dan tabel sama-sama terpotong di layar laptop.
+
+**Batas.** Memilih dealer mengisi Kabupaten-nya, jadi pembandingnya menjadi dealer sekabupaten.
+Untuk membandingkan dengan semua dealer, lepas filter wilayah dan dealernya (Reset).
+
+## [2026-12-20] Angka kecamatan dibagi dari angka baris dealer yang TAMPIL
+
+**Keputusan.** Persen dan Contr. tiap kecamatan dibagi dengan metode sisa terbesar
+(`apportion()`) dari angka baris dealer yang sudah dibulatkan, bukan dihitung dan dibulatkan
+sendiri-sendiri.
+
+**Alasan.** Dealer terbesar berjualan di 153 kecamatan. Dibulatkan sendiri-sendiri, jumlahnya
+meleset dari baris dealernya, padahal rincian itu diminta untuk menjelaskan totalnya.
+
+**Batas.** Satu kecamatan bisa berbeda satu angka terakhir (0,1 poin % atau 0,01 poin Contr.)
+dari hitungan langsung. Unit selalu persis.
+
+## [2026-12-20] Satu tabel warna untuk peta dan legenda; legenda tetap ada saat Kec. dipilih
+
+**Mengubah** aturan 2026-11-14 (revisi no. 6) yang menyembunyikan seluruh kartu legenda saat
+Kec. dipilih.
+
+**Keputusan.**
+
+- Warna lambang peta ada di `MAP_COLORS` (`colors.js`), dibaca `map.js` dan legenda.
+- Saat Kec. dipilih hanya kelas warna dan sorotan ring yang hilang dari legenda.
+- Titik Servis kuning dan Pengiriman hijau, mati bawaan. KTP tetap nyala.
+- Label status kecamatan memakai `activeRows()`, sumber yang sama dengan warna wilayah. Tanpa
+  dealer terpilih, unitnya dirinci per status, karena ring milik dealer, bukan kecamatan.
+
+**Alasan.** Legenda kini menjelaskan titik, ikon, dan garis yang tetap terlihat di tingkat
+kecamatan. Warna yang ditulis di dua tempat akan berbeda begitu salah satunya diganti.
+
+**Batas.** Contoh warna di Opsi Peta ditulis langsung di `index.html`; `map-legend.test.js`
+menjaga nilainya sama dengan `MAP_COLORS`.

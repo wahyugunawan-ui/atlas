@@ -24,15 +24,12 @@
  * menggambar dan menangani interaksi.
  */
 import { dealerColor } from './colors.js';
-import { $, esc, formatNumber, formatPercent, toast } from './dom.js';
+import { $, displayCityName, esc, formatNumber, formatPercent, toast } from './dom.js';
 import { applyScope, dealerRegionInfo, focusDealerRing, scopeValue } from './filters.js';
-import { RING_CATEGORIES, dealerRingTable, ringCategoryLabel } from './sales-stats.js';
+import {
+  RING_CATEGORIES, dealerDistrictLines, dealerRingTable, ringCategoryLabel, ringCategoryShort,
+} from './sales-stats.js';
 import { S } from './state.js';
-
-/** Label kolom pendek (kepala tabel sempit). Nama lengkapnya ada di title. */
-const KOLOM_PENDEK = {
-  lokasi: 'Lokasi', 1: 'Ring 1', 2: 'Ring 2', 3: 'Ring 3', others: 'Others', violation: 'Pelwil',
-};
 
 /** Tampilan kolom: keduanya, unit saja, atau persen saja. */
 export const RING_TABLE_VIEWS = ['semua', 'unit', 'persen'];
@@ -102,99 +99,147 @@ const persen = (p) => (p == null ? '—' : p ? formatPercent(p, 1) : '–');
 /** Contr. dua desimal, sama dengan kolom Contr. di panel kiri (dealer kecil di bawah 1%). */
 const kontribusi = (p) => (p == null ? '—' : p ? formatPercent(p, 2) : '–');
 
-/** Panah urut di kepala kolom. */
-function panah(key) {
-  if (state.sort.key !== key) return '<i class="ph ph-caret-up-down rt-panah"></i>';
-  return `<i class="ph ph-caret-${state.sort.dir === 'asc' ? 'up' : 'down'} rt-panah rt-aktif"></i>`;
+/** Panah urut di kepala kolom: hanya kolom yang sedang aktif yang panahnya tegas. */
+function panah(key, sort) {
+  if (sort.key !== key) return '<i class="ph ph-caret-up-down rt-panah"></i>';
+  return `<i class="ph ph-caret-${sort.dir === 'asc' ? 'up' : 'down'} rt-panah rt-aktif"></i>`;
 }
 
-function th(key, label, title, cls = '', rowspan = 1, sortable = true) {
+/** Kolom teks mulai A-Z, kolom angka mulai besar ke kecil; klik kedua membaliknya. */
+export function nextSort(sort, key) {
+  if (sort.key === key) return { key, dir: sort.dir === 'asc' ? 'desc' : 'asc' };
+  return { key, dir: key === 'code' || key === 'name' ? 'asc' : 'desc' };
+}
+
+/** `urut`: { atribut, sort } untuk kolom yang bisa diurutkan, null untuk kolom biasa. */
+function th(key, label, title, cls, rowspan, urut) {
   const span = rowspan > 1 ? ` rowspan="${rowspan}"` : '';
-  if (!sortable) return `<th class="${cls}"${span} title="${esc(title || label)}">${esc(label)}</th>`;
-  return `<th class="${cls}"${span} data-rt-sort="${esc(key)}" ` +
-    `title="${esc(title || label)} — klik untuk mengurutkan">` +
-    `<span class="inline-flex items-center gap-1">${esc(label)}${panah(key)}</span></th>`;
+  if (!urut) return `<th class="${cls}"${span} title="${esc(title || label)}">${esc(label)}</th>`;
+  const aktif = urut.sort.key === key;
+  const arah = aktif ? (urut.sort.dir === 'asc' ? 'kecil ke besar' : 'besar ke kecil') : '';
+  return `<th class="${cls}${aktif ? ' rt-urut' : ''}"${span} ${urut.atribut}="${esc(key)}" ` +
+    `aria-sort="${aktif ? (urut.sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}" ` +
+    `title="${esc(title || label)} — ${aktif ? `terurut ${arah}, klik untuk membalik` : 'klik untuk mengurutkan'}">` +
+    `<span class="inline-flex items-center gap-1">${esc(label)}${panah(key, urut.sort)}</span></th>`;
 }
 
 /**
  * HTML tabel lengkap. `view` menentukan grup kolom mana yang tampil.
  * Sel kategori membawa data-rt-dealer + data-rt-kat (klik = sorot di peta).
  *
- * `focusCode` (strip ringkasan atas, lihat ringStripHtml): bentuk ringkas tanpa urut-klik.
- * Baris dealer itu bertanda rt-fokus; baris lain disamarkan CSS dan seluruh barisnya bisa
- * diklik untuk berganti dealer (data-rt-ganti).
+ * `strip` (kotak ringkasan atas, lihat ringStripHtml): bentuk ringkas. Bedanya dari tabel di
+ * modal: urutannya sendiri (data-rt-urut), baris dealer bisa dibuka sampai kecamatan
+ * (data-rt-buka), nama dealer memilih dealer (data-rt-ganti), dan baris `focusCode` bertanda
+ * rt-fokus sementara baris lain disamarkan CSS.
+ *
+ * @param {Map<string, Array>} [opsi.districtLines]  kode dealer -> dealerDistrictLines();
+ *   hanya dealer yang barisnya terbuka yang ada di sini
+ * @param {function(string): {name, city}} [opsi.districtInfo]
  */
 export function ringTableHtml(table, {
   view = 'semua', lines, names = {}, colors = {}, basis = 'wilayah', focusCode = null,
+  strip = false, sort = state.sort, districtLines = new Map(), districtInfo = (code) => ({ name: code, city: '' }),
 } = {}) {
-  const strip = focusCode != null;
   const tampilUnit = view !== 'persen';
   const tampilPersen = view !== 'unit';
   const daftar = lines || table.lines;
+  const urut = { atribut: strip ? 'data-rt-urut' : 'data-rt-sort', sort };
+  const kelasKat = (jenis, k) => `rt-num rt-${jenis === 'u' ? 'unit' : 'pct'}${k === 'lokasi' ? ' rt-awal-grup' : ''}`;
   const kepalaKategori = (jenis) => RING_CATEGORIES.map((k) =>
-    th(`${jenis}:${k}`, KOLOM_PENDEK[k], `${jenis === 'u' ? 'Unit' : 'Persen'} ${ringCategoryLabel(k)}`,
-      `rt-num rt-${jenis === 'u' ? 'unit' : 'pct'}${k === 'lokasi' ? ' rt-awal-grup' : ''}`, 1, !strip)).join('');
+    th(`${jenis}:${k}`, ringCategoryShort(k), `${jenis === 'u' ? 'Unit' : 'Persen'} ${ringCategoryLabel(k)}`,
+      kelasKat(jenis, k), 1, urut)).join('');
 
   const selKategori = (line, jenis) => RING_CATEGORIES.map((k) => {
     const nilai = jenis === 'u' ? angka(line.units[k]) : persen(line.percent && line.percent[k]);
     const ada = jenis === 'u' ? line.units[k] > 0 : line.percent && line.percent[k] > 0;
-    const kelas = `rt-num rt-${jenis === 'u' ? 'unit' : 'pct'}${k === 'lokasi' ? ' rt-awal-grup' : ''}` +
-      (k === 'violation' && ada ? ' rt-pelwil' : '') + (ada ? ' rt-klik' : ' rt-nol');
+    const kelas = kelasKat(jenis, k) + (k === 'violation' && ada ? ' rt-pelwil' : '') + (ada ? ' rt-klik' : ' rt-nol');
     return ada
       ? `<td class="${kelas}" data-rt-dealer="${esc(line.code)}" data-rt-kat="${esc(k)}" ` +
         `title="${esc(ringCategoryLabel(k))} — klik untuk menyorot kecamatannya di peta">${esc(nilai)}</td>`
       : `<td class="${kelas}">${esc(nilai)}</td>`;
   }).join('');
 
-  // Strip: baris terpilih TIDAK bisa diklik untuk berganti (applyScope pada dealer yang sama
-  // justru melepasnya — klik tak sengaja di baris yang sedang dibaca tidak boleh begitu).
+  const terbuka = (line) => districtLines.has(line.code);
+  // Dealer tanpa penjualan tidak punya kecamatan untuk dibuka: tanpa panah, tanpa klik.
+  const bisaDibuka = (line) => strip && line.total > 0;
   const bukaBaris = (line) => {
     if (!strip) return '<tr>';
-    const kode = esc(line.code);
-    if (line.code === focusCode) return `<tr class="rt-fokus" data-rt-baris="${kode}" title="Dealer terpilih">`;
-    return `<tr data-rt-baris="${kode}" data-rt-ganti="${kode}" ` +
-      `title="Klik untuk memilih ${esc(names[line.code] || line.code)}">`;
+    const kelas = [line.code === focusCode ? 'rt-fokus' : '', terbuka(line) ? 'rt-terbuka' : ''].filter(Boolean).join(' ');
+    return `<tr${kelas ? ` class="${kelas}"` : ''} data-rt-baris="${esc(line.code)}"` +
+      (bisaDibuka(line) ? ` data-rt-buka="${esc(line.code)}" title="${terbuka(line)
+        ? 'Klik untuk menutup rincian kecamatan' : 'Klik untuk melihat kecamatannya'}"` : '') + '>';
+  };
+  const selKode = (line) => {
+    if (!strip) return `<td class="rt-kode mono" title="${esc(line.code)}">${esc(line.code)}</td>`;
+    const nama = esc(names[line.code] || line.code);
+    const panahBuka = bisaDibuka(line)
+      ? `<button type="button" class="rt-buka" data-rt-tombol="${esc(line.code)}" aria-expanded="${terbuka(line)}" ` +
+        `aria-label="${terbuka(line) ? 'Tutup' : 'Buka'} rincian kecamatan ${nama}">` +
+        `<i class="ph ph-caret-${terbuka(line) ? 'down' : 'right'}"></i></button>`
+      : '<span class="rt-buka"></span>';
+    return `<td class="rt-kode mono">${panahBuka}<span title="${esc(line.code)}">${esc(line.code)}</span></td>`;
   };
   const selNama = (line) => {
     const nama = esc(names[line.code] || line.code);
     const warna = esc(colors[line.code] || '#0f172a');
-    if (strip) return `<td class="rt-nama" title="${nama}"><span style="color:${warna}">${nama}</span></td>`;
-    return `<td class="rt-nama"><button type="button" data-rt-pilih="${esc(line.code)}" title="Pilih dealer ini di peta" ` +
-      `style="color:${warna}">${nama}</button></td>`;
+    // Strip, dealer yang sedang terpilih: teks biasa, bukan tombol. applyScope() pada dealer
+    // yang sama justru MELEPASNYA; klik di baris yang sedang dibaca tidak boleh begitu.
+    if (strip && line.code === focusCode) {
+      return `<td class="rt-nama" title="${nama} (dealer terpilih)"><span style="color:${warna}">${nama}</span></td>`;
+    }
+    return `<td class="rt-nama"><button type="button" ${strip ? 'data-rt-ganti' : 'data-rt-pilih'}="${esc(line.code)}" ` +
+      `title="${strip ? `Pilih ${nama} di peta` : 'Pilih dealer ini di peta'}" style="color:${warna}">${nama}</button></td>`;
   };
 
+  // Kecamatan hanya mengisi kolom kategorinya sendiri; kolom lain dikosongkan (bukan "–")
+  // supaya sekali lihat ketahuan angka dealer di kolom itu datang dari kecamatan mana.
+  const barisKecamatan = (line) => (districtLines.get(line.code) || []).map((item) => {
+    const { name, city } = districtInfo(item.district);
+    const sel = (jenis) => RING_CATEGORIES.map((k) => {
+      if (k !== item.category) return `<td class="${kelasKat(jenis, k)}"></td>`;
+      const nilai = jenis === 'u' ? formatNumber(item.units) : formatPercent(item.percent, 1);
+      return `<td class="${kelasKat(jenis, k)} rt-isi${k === 'violation' ? ' rt-pelwil' : ''}">${esc(nilai)}</td>`;
+    }).join('');
+    return `<tr class="rt-kec" data-rt-induk="${esc(line.code)}">` +
+      '<td class="rt-kode"></td>' +
+      `<td class="rt-nama" title="Kec. ${esc(name)}${city ? `, ${esc(city)}` : ''} — ${esc(ringCategoryLabel(item.category))}">` +
+      `${esc(name)}${city ? ` <small>${esc(city)}</small>` : ''}</td>` +
+      `<td class="rt-num rt-total">${esc(formatNumber(item.units))}</td>` +
+      `<td class="rt-num">${esc(formatPercent(item.contribution, 2))}</td>` +
+      (tampilUnit ? sel('u') : '') + (tampilPersen ? sel('p') : '') + '</tr>';
+  }).join('');
+
   const baris = daftar.map((line) =>
-    bukaBaris(line) +
-    `<td class="rt-kode mono" title="${esc(line.code)}">${esc(line.code)}</td>` +
-    selNama(line) +
+    bukaBaris(line) + selKode(line) + selNama(line) +
     `<td class="rt-num rt-total">${esc(angka(line.total))}</td>` +
     `<td class="rt-num">${esc(kontribusi(line.contribution))}</td>` +
     (tampilUnit ? selKategori(line, 'u') : '') +
     (tampilPersen ? selKategori(line, 'p') : '') +
-    '</tr>').join('');
+    '</tr>' + barisKecamatan(line)).join('');
 
   const g = table.grand;
   const kaki = '<tr>' +
     '<td class="rt-kode"></td><td class="rt-nama">Grand Total</td>' +
     `<td class="rt-num">${esc(angka(g.total))}</td>` +
     `<td class="rt-num">${esc(kontribusi(g.contribution))}</td>` +
-    (tampilUnit ? RING_CATEGORIES.map((k) => `<td class="rt-num rt-unit${k === 'lokasi' ? ' rt-awal-grup' : ''}">${esc(angka(g.units[k]))}</td>`).join('') : '') +
-    (tampilPersen ? RING_CATEGORIES.map((k) => `<td class="rt-num rt-pct${k === 'lokasi' ? ' rt-awal-grup' : ''}">${esc(persen(g.percent && g.percent[k]))}</td>`).join('') : '') +
+    (tampilUnit ? RING_CATEGORIES.map((k) => `<td class="${kelasKat('u', k)}">${esc(angka(g.units[k]))}</td>`).join('') : '') +
+    (tampilPersen ? RING_CATEGORIES.map((k) => `<td class="${kelasKat('p', k)}">${esc(persen(g.percent && g.percent[k]))}</td>`).join('') : '') +
     '</tr>';
 
-  return `<table class="rt-tabel${strip ? ' rt-ringkas' : ''}">` +
+  const kelasTabel = 'rt-tabel' + (strip ? ' rt-ringkas' : '') + (strip && focusCode != null ? ' rt-ada-fokus' : '');
+  return `<table class="${kelasTabel}">` +
     '<thead><tr>' +
-    th('code', 'Kode Dealer', 'Kode dealer', 'rt-kode', 2, !strip) +
-    th('name', 'Nama Dealer', 'Nama dealer', 'rt-nama', 2, !strip) +
-    th('total', 'Total Sales', 'Total penjualan dealer', 'rt-num', 2, !strip) +
-    th('contribution', 'Contr.', `Kontribusi dealer ke ${basis}`, 'rt-num', 2, !strip) +
-    (tampilUnit ? `<th class="rt-grup rt-unit rt-awal-grup" colspan="6">Unit</th>` : '') +
-    (tampilPersen ? `<th class="rt-grup rt-pct rt-awal-grup" colspan="6">%</th>` : '') +
+    th('code', 'Kode Dealer', 'Kode dealer', 'rt-kode', 2, strip ? null : urut) +
+    th('name', 'Nama Dealer', 'Nama dealer', 'rt-nama', 2, strip ? null : urut) +
+    th('total', 'Total Sales', 'Total penjualan dealer', 'rt-num', 2, urut) +
+    th('contribution', 'Contr.', `Kontribusi dealer ke ${basis}`, 'rt-num', 2, urut) +
+    (tampilUnit ? '<th class="rt-grup rt-unit rt-awal-grup" colspan="6">Unit</th>' : '') +
+    (tampilPersen ? '<th class="rt-grup rt-pct rt-awal-grup" colspan="6">%</th>' : '') +
     '</tr><tr class="rt-baris2">' +
     (tampilUnit ? kepalaKategori('u') : '') +
     (tampilPersen ? kepalaKategori('p') : '') +
     '</tr></thead>' +
-    `<tbody>${baris || `<tr><td class="rt-kosong" colspan="16">Tidak ada dealer yang cocok.</td></tr>`}</tbody>` +
+    `<tbody>${baris || '<tr><td class="rt-kosong" colspan="16">Tidak ada dealer yang cocok.</td></tr>'}</tbody>` +
     `<tfoot>${kaki}</tfoot></table>`;
 }
 
@@ -231,23 +276,52 @@ function namesAndColors(lines) {
 }
 
 /* ==========================================================================
-   STRIP RINGKASAN ATAS (permintaan 2026-12-18)
+   STRIP RINGKASAN ATAS (kotak oranye; permintaan 2026-12-18, diperluas 2026-12-20)
    ==========================================================================
- * Saat dealer dipilih (filter, marker peta, atau baris panel), strip oranye di atas peta
- * berganti dari kartu Kabupaten/Total Penjualan/Dealer Terdaftar/Kecamatan Terlayani ke tabel
- * ring yang SAMA dengan Detail Ring per Dealer: semua dealer, urut Total Sales. Tiga baris
- * terlihat; baris dealer terpilih digulir ke tengah, sisanya disamarkan. Berganti dealer
- * menggulir halus dari baris lama ke baris baru — urutan baris tidak berubah, jadi posisi
- * barisnya sekaligus menunjukkan peringkat dealer itu.
+ * Tabel ring yang SAMA dengan Detail Ring per Dealer, di atas/bawah peta. Isinya dealer yang
+ * masuk filter Kares/Kabupaten (ditentukan render.js); di sini hanya cara membacanya:
+ *
+ *   - kolom angka bisa diurutkan, satu kolom pada satu waktu. Urutannya milik strip sendiri,
+ *     terpisah dari modal, supaya membuka modal tidak mengacak strip dan sebaliknya;
+ *   - baris dealer bisa dibuka sampai kecamatan (dealerDistrictLines). Satu dealer pada satu
+ *     waktu: dealer besar berjualan di 150-an kecamatan, dan dua daftar sepanjang itu di kotak
+ *     setinggi 45% layar tidak bisa dibandingkan;
+ *   - dealer terpilih digulir ke tengah, baris lain disamarkan.
  */
 
-/** Jumlah baris data yang terlihat di strip. */
-export const STRIP_ROWS = 3;
+/** Jumlah baris dealer yang terlihat di strip selama tidak ada baris yang dibuka. */
+export const STRIP_ROWS = 5;
+/** Tinggi maksimum strip selama satu dealer terbuka, bagian dari tinggi jendela. */
+export const STRIP_OPEN_SHARE = 0.45;
 
-/** HTML strip. Murni (nama/warna dibaca dari S), supaya bisa diuji tanpa DOM. */
-export function ringStripHtml(table, focusCode, basis) {
+const strip = {
+  context: null,                          // { table, rows, focusCode, basis }
+  sort: { key: 'total', dir: 'desc' },
+  open: null,                             // kode dealer yang barisnya terbuka
+  els: [],                                // wadah yang sedang menampilkan strip
+};
+
+/** Nama kecamatan dan kabupatennya untuk baris yang dibuka. */
+function districtInfo(code) {
+  const d = S.districtByCode[code] || {};
+  return { name: d.name || S.districtNames?.[code] || code, city: displayCityName(d.cityName || '') };
+}
+
+/**
+ * HTML strip. Murni (nama/warna/ring dibaca dari S), supaya bisa diuji tanpa DOM.
+ *
+ * @param {{table, rows, focusCode: string|null, basis: string}} context
+ * @param {{sort, open: string|null}} [tampilan]
+ */
+export function ringStripHtml({ table, rows = [], focusCode = null, basis }, {
+  sort = { key: 'total', dir: 'desc' }, open = null,
+} = {}) {
   const { names, colors } = namesAndColors(table.lines);
-  return ringTableHtml(table, { view: 'semua', names, colors, basis, focusCode });
+  const induk = open != null ? table.lines.find((l) => l.code === open && l.total > 0) : null;
+  const districtLines = new Map(induk ? [[open, dealerDistrictLines(induk, rows,
+    { ringMap: S.dealerRings[open], info: dealerRegionInfo(open) })]] : []);
+  return ringTableHtml(table, { view: 'semua', strip: true, lines: visibleLines(table.lines, { sort, names }),
+    names, colors, basis, focusCode, sort, districtLines, districtInfo });
 }
 
 /**
@@ -259,64 +333,149 @@ export function stripScrollTop({ rowTop, rowHeight, headHeight, footHeight, view
   return Math.max(0, Math.round(rowTop - headHeight - Math.max(0, (areaBaris - rowHeight) / 2)));
 }
 
-/** HTML terakhir per wadah: digambar ulang hanya bila isinya berubah. */
-const isiStrip = new WeakMap();
-
 function geserTanpaAnimasi() {
   return typeof window !== 'undefined' && typeof window.matchMedia === 'function'
     && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
 
-/** Kunci tinggi strip = kepala + STRIP_ROWS baris + Grand Total, lalu tengahkan baris terpilih. */
-function centerFocusedRow(wrap, smooth) {
+/** Ukuran bagian strip; null bila wadahnya tersembunyi (ditangani pengamat ukuran). */
+function ukurStrip(wrap) {
   const table = wrap.querySelector('table');
+  const row = wrap.querySelector('tr[data-rt-baris]');
+  if (!table || !row || !row.offsetHeight) return null;
+  return {
+    headHeight: table.tHead ? table.tHead.offsetHeight : 0,
+    footHeight: table.tFoot ? table.tFoot.offsetHeight : 0,
+    rowHeight: row.offsetHeight,
+  };
+}
+
+/**
+ * Tinggi strip = kepala + STRIP_ROWS baris + Grand Total, atau sampai STRIP_OPEN_SHARE tinggi
+ * jendela selama satu dealer terbuka. Batas atas saja: isi yang lebih pendek tidak dipaksa.
+ */
+function aturTinggi(wrap) {
+  const u = ukurStrip(wrap);
+  if (!u) return;
+  const tutup = u.headHeight + u.footHeight + STRIP_ROWS * u.rowHeight + (wrap.offsetHeight - wrap.clientHeight);
+  wrap.style.maxHeight = wrap.querySelector('tr.rt-terbuka')
+    ? `max(${tutup}px, ${STRIP_OPEN_SHARE * 100}vh)` : `${tutup}px`;
+}
+
+/** Tengahkan baris dealer terpilih; tanpa dealer terpilih, kembali ke baris teratas. */
+function tengahkan(wrap, smooth) {
+  const u = ukurStrip(wrap);
+  if (!u) return;
   const row = wrap.querySelector('tr.rt-fokus');
-  if (!table || !row || !row.offsetHeight) return; // wadah tersembunyi: ditangani pengamat ukuran
-  const headHeight = table.tHead ? table.tHead.offsetHeight : 0;
-  const footHeight = table.tFoot ? table.tFoot.offsetHeight : 0;
-  wrap.style.maxHeight = `${headHeight + footHeight + STRIP_ROWS * row.offsetHeight + (wrap.offsetHeight - wrap.clientHeight)}px`;
-  const top = stripScrollTop({ rowTop: row.offsetTop, rowHeight: row.offsetHeight, headHeight, footHeight,
-    viewHeight: wrap.clientHeight });
+  const top = row ? stripScrollTop({ ...u, rowTop: row.offsetTop, viewHeight: wrap.clientHeight }) : 0;
   wrap.scrollTo({ top, behavior: smooth && !geserTanpaAnimasi() ? 'smooth' : 'auto' });
+}
+
+/**
+ * Baris dealer yang terbuka menempel di bawah kepala tabel selama kecamatannya digulir. CSS
+ * sendirian tidak cukup: sel sticky menempel sampai akhir TABEL, jadi baris itu akan terus
+ * menutupi dealer-dealer di bawahnya. Begitu kecamatan terakhirnya lewat, ia dilepas.
+ */
+function lepasBarisTerbuka(wrap) {
+  const induk = wrap.querySelector('tr.rt-terbuka');
+  if (!induk) return;
+  const kecamatan = wrap.querySelectorAll('tr.rt-kec');
+  const akhir = kecamatan[kecamatan.length - 1];
+  if (!akhir) return;
+  const kepala = wrap.querySelector('thead').offsetHeight;
+  wrap.classList.toggle('rt-lepas', akhir.offsetTop + akhir.offsetHeight - wrap.scrollTop <= kepala + induk.offsetHeight);
 }
 
 /*
  * Strip layar penuh tersembunyi (display:none) di mode Detail View dan sebaliknya: saat itu
- * tingginya nol dan tidak bisa digulir. Begitu terlihat, baris terpilih ditengahkan.
+ * tingginya nol dan tidak bisa digulir. Begitu terlihat, tinggi dan posisinya diatur.
  */
 const tinggiStrip = new WeakMap();
 const pengamatStrip = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver((entries) => {
   entries.forEach(({ target }) => {
     const sebelumnya = tinggiStrip.get(target) || 0;
     tinggiStrip.set(target, target.clientHeight);
-    if (!sebelumnya && target.clientHeight) centerFocusedRow(target, false);
+    if (!sebelumnya && target.clientHeight) { aturTinggi(target); tengahkan(target, false); }
   });
 });
 
-/** Tampilkan strip di `el`; HTML sama = tidak digambar ulang (gulir manual pengguna dibiarkan). */
-export function showRingStrip(el, html) {
-  if (!el) return;
+/** HTML terakhir per wadah: digambar ulang hanya bila isinya berubah. */
+const isiStrip = new WeakMap();
+
+/**
+ * Gambar strip di satu wadah. `jangkar` = kode dealer yang barisnya harus tetap di tempat yang
+ * sama di layar (baris yang baru diklik untuk dibuka/ditutup); tanpa jangkar, dealer terpilih
+ * ditengahkan. Membuka dealer di bawah dealer lain yang sedang terbuka mengubah panjang tabel
+ * di ATASnya, jadi mempertahankan scrollTop saja justru membuat barisnya lari dari kursor.
+ */
+function gambarStrip(el, html, jangkar) {
   const lama = el.querySelector ? el.querySelector('.rt-strip') : null;
   if (lama && isiStrip.get(el) === html) return;
   const posisiLama = lama ? lama.scrollTop : 0;
+  const geserKanan = lama ? lama.scrollLeft : 0;
+  const barisDi = (wrap) => [...wrap.querySelectorAll('tr[data-rt-baris]')].find((tr) => tr.dataset.rtBaris === jangkar);
+  const atas = (wrap, tr) => tr.getBoundingClientRect().top - wrap.getBoundingClientRect().top;
+  // Sel pertama, bukan <tr>: selnya yang sticky, barisnya sendiri sudah tergulir ke atas.
+  const sebelum = lama && jangkar && barisDi(lama) ? atas(lama, barisDi(lama).cells[0]) : null;
+
   if (lama && pengamatStrip) pengamatStrip.unobserve(lama);
   el.innerHTML = `<div class="rt-strip">${html}</div>`;
   isiStrip.set(el, html);
   const wrap = el.querySelector ? el.querySelector('.rt-strip') : null;
   if (!wrap) return; // tanpa DOM sungguhan (tes)
+  aturTinggi(wrap);
   // Mulai dari posisi gulir lama supaya pergantian dealer terlihat sebagai gerakan dari baris
   // lama ke baris baru, bukan lompatan.
   wrap.scrollTop = posisiLama;
+  wrap.scrollLeft = geserKanan;
   if (pengamatStrip) { tinggiStrip.set(wrap, wrap.clientHeight); pengamatStrip.observe(wrap); }
-  centerFocusedRow(wrap, Boolean(lama));
+  wrap.addEventListener('scroll', () => lepasBarisTerbuka(wrap), { passive: true });
+  if (sebelum != null && barisDi(wrap)) {
+    wrap.classList.add('rt-lepas'); // ukur posisi alaminya, bukan posisi menempelnya
+    wrap.scrollTop += atas(wrap, barisDi(wrap).cells[0]) - sebelum;
+    wrap.classList.remove('rt-lepas');
+  } else {
+    tengahkan(wrap, Boolean(lama));
+  }
+  lepasBarisTerbuka(wrap);
 }
 
-/** Strip kembali ke kartu biasa: lupakan isi lamanya. */
-export function releaseRingStrip(el) {
-  if (!el) return;
-  const lama = el.querySelector ? el.querySelector('.rt-strip') : null;
-  if (lama && pengamatStrip) pengamatStrip.unobserve(lama);
-  isiStrip.delete(el);
+function gambarSemuaStrip(jangkar) {
+  if (!strip.context) return;
+  const html = ringStripHtml(strip.context, { sort: strip.sort, open: strip.open });
+  strip.els.forEach((el) => gambarStrip(el, html, jangkar));
+}
+
+/** Tampilkan strip di semua wadah; isi sama = tidak digambar ulang (gulir manual dibiarkan). */
+export function showRingStrip(els, context) {
+  strip.els = els;
+  strip.context = context;
+  // Dealer yang keluar dari daftar (filter wilayah berganti) tidak diam-diam terbuka lagi nanti.
+  if (strip.open != null && !context.table.lines.some((l) => l.code === strip.open)) strip.open = null;
+  gambarSemuaStrip();
+}
+
+/** Strip kembali ke kartu biasa (panel kecamatan): lupakan isi lamanya. */
+export function releaseRingStrip(els) {
+  strip.context = null;
+  strip.els = [];
+  els.forEach((el) => {
+    const lama = el.querySelector ? el.querySelector('.rt-strip') : null;
+    if (lama && pengamatStrip) pengamatStrip.unobserve(lama);
+    isiStrip.delete(el);
+  });
+}
+
+/** Klik kepala kolom strip. */
+export function sortRingStrip(key) {
+  strip.sort = nextSort(strip.sort, key);
+  gambarSemuaStrip();
+}
+
+/** Buka atau tutup rincian kecamatan satu dealer; dealer lain yang terbuka ikut tertutup. */
+export function toggleStripDealer(code) {
+  strip.open = strip.open === code ? null : code;
+  gambarSemuaStrip(code);
 }
 
 function drawRingTable() {
@@ -390,19 +549,30 @@ export function downloadRingTable() {
 if (typeof document !== 'undefined' && document.addEventListener) {
   document.addEventListener('click', (event) => {
     const el = event.target && event.target.closest &&
-      event.target.closest('[data-rt-sort],[data-rt-dealer],[data-rt-pilih],[data-rt-ganti]');
+      event.target.closest('[data-rt-sort],[data-rt-urut],[data-rt-dealer],[data-rt-pilih],[data-rt-ganti],[data-rt-buka]');
     if (!el) return;
     if (el.dataset.rtGanti) {
-      // Baris samar di strip atas: pindah ke dealer itu (strip lalu menggulir ke barisnya).
+      // Nama dealer di strip atas: pindah ke dealer itu (strip lalu menggulir ke barisnya).
       if (el.dataset.rtGanti !== scopeValue('dealer')) applyScope('dealer', el.dataset.rtGanti);
       return;
     }
+    if (el.dataset.rtUrut) { sortRingStrip(el.dataset.rtUrut); return; }
+    if (el.dataset.rtBuka) {
+      // Menyeleksi teks untuk disalin juga berakhir sebagai klik; jangan buka/tutup karenanya.
+      if (String(window.getSelection ? window.getSelection() : '')) return;
+      const kode = el.dataset.rtBuka;
+      const dariTombol = event.target.closest('.rt-buka');
+      const wadah = el.closest('.rt-strip') && el.closest('.rt-strip').parentElement;
+      toggleStripDealer(kode);
+      // Tombolnya ikut ditulis ulang; kembalikan fokus supaya bisa dibuka-tutup dari keyboard.
+      if (dariTombol && wadah) {
+        const tombol = [...wadah.querySelectorAll('[data-rt-tombol]')].find((b) => b.dataset.rtTombol === kode);
+        if (tombol) tombol.focus({ preventScroll: true });
+      }
+      return;
+    }
     if (el.dataset.rtSort) {
-      const key = el.dataset.rtSort;
-      const teks = key === 'code' || key === 'name';
-      state.sort = state.sort.key === key
-        ? { key, dir: state.sort.dir === 'asc' ? 'desc' : 'asc' }
-        : { key, dir: teks ? 'asc' : 'desc' };
+      state.sort = nextSort(state.sort, el.dataset.rtSort);
       drawRingTable();
     } else if (el.dataset.rtDealer) {
       closeRingTable();

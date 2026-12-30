@@ -363,6 +363,55 @@ cuma perluasan ke Sulawesi ke timur.
 
 ## Selesai
 
+### Kotak ringkasan per wilayah, rincian kecamatan, Legenda, label status, titik servis/pengiriman (2026-12-20)
+
+Permintaan user dari screenshot Dashboard (Kabupaten Sleman, Astra Motor Center Yogyakarta).
+
+- **Kotak merah dihapus.** Kartu dealer di bawah kotak oranye (`#fs-kartu`) tidak ada lagi.
+  Jumlah pos, AVG Kontribusi, AVG Posisi Relatif, dan rincian Kec. Tercover pos kini hanya ada
+  di Detail View. Di Dashboard, dealer dilepas lewat filter, Reset, Kembali, atau X di panel kiri.
+- **Tinggi kotak oranye.** Grand Total dulu terpotong karena peta memaksa tinggi minimum
+  460 px. Sekarang peta boleh mengecil, Grand Total selalu terlihat, dan scrollbar tinggal satu.
+- **Isi kotak oranye** (`regionRingContext()` di `render.js`). Dealer yang terdaftar di
+  Kabupaten terpilih, atau Karesidenan, atau semuanya. Contr. dan Grand Total dihitung dari
+  dealer yang tampil.
+- **Urut per kolom.** Total Sales, Contr., enam Unit, enam %. Satu kolom pada satu waktu, dua
+  arah, terpisah dari tabel di modal.
+- **Baris bisa dibuka sampai kecamatan** (`dealerDistrictLines()` di `sales-stats.js`). Klik
+  baris atau panah membuka, klik nama memilih dealer, klik angka menyorot kategorinya di peta.
+  Satu dealer terbuka pada satu waktu.
+- **Legenda** menggantikan kartu "Jumlah Unit per Kecamatan" dan memuat semua lambang peta.
+  Warna peta dan legenda kini satu tabel, `MAP_COLORS` di `colors.js`.
+- **Tombol mata + 123** di sebelah Legenda: status ring dan unit di bawah nama kecamatan
+  (lapisan `kec-status`), mati bawaan.
+- **Titik servis** (kotak kuning) dan **titik pengiriman** (lingkaran hijau) mati bawaan.
+- **Bug panel kiri diperbaiki** (dicatat 2026-12-18 di bawah): panel kabupaten memakai
+  `periodRows()`, jadi dealer terpilih tidak lagi tertulis 100% dan dealer lain 0.
+
+Diperiksa di Chrome (1536×784 skala 125%) terhadap data Agustus 2026, tanpa galat JavaScript:
+
+| Filter | Dealer tampil | Grand Total |
+|---|---|---|
+| tanpa filter | 78 | 19.580 |
+| Kares Kedu | 24 | 5.510 |
+| Kabupaten Sleman | 11 | 3.553 |
+| Kabupaten Kebumen | 5 | 1.763 |
+
+Ke-78 dealer dibuka satu per satu (3.355 baris kecamatan): unit, persen, dan Contr. semuanya
+berjumlah sama dengan baris dealernya. Angka panel kiri sama dengan kotak oranye.
+
+Tes: `ring-table` bagian 9–11 dan `map-legend` (baru). **38/38 mutasi** tertangkap; dua di
+antaranya lolos di putaran pertama dan tesnya diperkuat. 62/62 berkas tes lolos.
+
+**Belum / catatan:**
+
+- **Data servis dan pengiriman kosong** (`service_visit` dan `delivery_ping` 0 baris), jadi
+  kedua sakelar hanya memberi pesan. Ikonnya baru diperiksa dengan jawaban API tiruan di browser uji.
+- Dari zoom jauh label status hanya tampil sebagian, karena yang berdesakan disembunyikan.
+- Di lebar 1536 px dengan filter terisi, bilah filter menutupi sebagian tombol "Detail View".
+  Masalah lama, belum diperbaiki.
+- Layar penuh di bawah 900 px: panel kiri menindih tabel ring. Masalah lama, belum diperbaiki.
+
 ### Strip ringkasan atas = tabel ring dealer terpilih (2026-12-18, putaran kedua)
 
 Permintaan user: saat dealer dipilih (filter, marker peta, atau baris panel), strip oranye
@@ -399,7 +448,7 @@ Tes: bagian 9 `ring-table.test.js`. Ketujuh mutasi ini memerahkan tes:
 
 61/61 berkas tes lolos.
 
-**Bug lama yang ditemukan, belum diperbaiki (menunggu keputusan user).** Bila dealer dipilih,
+**Bug lama yang ditemukan, ~~belum diperbaiki (menunggu keputusan user)~~ diperbaiki 2026-12-20.** Bila dealer dipilih,
 panel kabupaten menghitung dari baris yang sudah tersaring ke dealer itu:
 
 - tabel "Dealer dan Kontribusi ke Kabupaten" menampilkan dealer terpilih 100,00% dan dealer
