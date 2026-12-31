@@ -23,6 +23,7 @@ const fs = require('fs');
 const path = require('path');
 
 const store = require('../backend/server/db');
+const repo = require('../backend/server/repository');
 const { runSourceImport } = require('../backend/server/source-import');
 const { openTestDb, closeTestDb } = require('./helpers/db');
 
@@ -199,6 +200,15 @@ async function main() {
       'pesan harus menyebut jumlah baris per pos dan kode pos tak dikenal; yang tercatat: ' +
       auditPos.message);
     assert.ok(hasilPos.salesRows === 3);
+
+    // --- 6. hapus Data KTP ikut membuang penjualan bulan itu, bulan itu SAJA ----
+    await repo.deleteSourcePeriod('ktp', '2026-10', '127.0.0.1');
+    const sisa = await store.one(db,
+      `SELECT COUNT(*)::int AS n FROM sales WHERE period = '2026-10'`);
+    assert.strictEqual(sisa.n, 0,
+      'Data KTP dihapus tapi angka penjualannya masih tampil di dashboard');
+    assert.deepStrictEqual(await salesRows(db), sales,
+      'hapus Data KTP satu bulan ikut membuang penjualan bulan lain');
 
     console.log('OK source-import-sales — agregat per (kelurahan, pos) benar, idempoten, ' +
       'baris tanpa kelurahan dilaporkan bukan dibuang, dan pos tak terdaftar ditolak ' +

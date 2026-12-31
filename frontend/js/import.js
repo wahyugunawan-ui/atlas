@@ -20,11 +20,14 @@ import { MONTHS } from './config.js';
 import { $, esc, formatNumber, monthLabel, toast } from './dom.js';
 // Checklist jenis data per periode. Logikanya di modul murni supaya bisa diuji tanpa
 // browser — khususnya pembedaan "kosong" vs "tidak bisa diperiksa".
-import { checklistPeriode, ringkasChecklist, ringkasHasilSumber } from './import-periods.js';
+import {
+  checklistPeriode, ringkasChecklist, ringkasHasilSumber, statusUnggah,
+} from './import-periods.js';
 
 const STATE = {
   saved: [],
   result: null,
+  resultPeriod: '',   // bulan milik ringkasan unggahan yang sedang tampil
 };
 
 function currentPeriod() {
@@ -37,19 +40,44 @@ export function importPeriodChanged() {
   const period = currentPeriod();
   const existing = STATE.saved.find((s) => s.period === period);
 
-  $('imp-warning').classList.toggle('hidden', !existing);
-  if (existing) {
+  // Peringatan kuning HANYA menyebut jenis data yang memang sudah ada di bulan itu.
+  const daftar = statusUnggah(existing);
+  const sudah = daftar.filter((j) => j.status === 'ada');
+  const belum = daftar.filter((j) => j.status === 'kosong');
+
+  $('imp-warning').classList.toggle('hidden', !sudah.length);
+  if (sudah.length) {
     $('imp-warning-text').innerHTML =
-      `Periode <b>${esc(monthLabel(period))}</b> sudah pernah diimpor ` +
-      `(${esc(formatNumber(existing.units))} unit). Mengimpor lagi akan ` +
-      `<b>mengganti seluruh data bulan itu</b>. Bulan lain tidak tersentuh.`;
+      sudah.map((j) => `<b>${esc(j.label)} ${esc(monthLabel(period))} sudah diunggah</b> ` +
+        `(${esc(formatNumber(j.jumlah))} baris). Mengunggah ${esc(j.label)} lagi akan menggantinya.`)
+        .join('<br>') +
+      (belum.length ? `<br>Belum diunggah: <b>${belum.map((j) => esc(j.label)).join(', ')}</b>.` : '');
   }
+  daftar.forEach((j) => tandaiTombol(j, period));
+
+  // Ringkasan unggahan cuma milik bulannya sendiri.
+  const lain = STATE.resultPeriod !== period;
+  if ($('impx-hasil')) $('impx-hasil').classList.toggle('hidden', lain);
+  if ($('impx-status')) $('impx-status').classList.toggle('hidden', lain);
   // Blok Data KTP/Servis memakai periode yang SAMA, tapi pemilihnya ada di tahap 1
   // yang tersembunyi begitu wizard berpindah. Bulannya ditulis di blok itu supaya
   // tidak ada yang mengunggah ke bulan yang tidak sedang dia lihat.
   if ($('impx-periode')) {
     $('impx-periode').textContent = period ? monthLabel(period) : '—';
   }
+}
+
+/** Tombol unggah jadi hijau kalau jenis itu sudah ada di bulan yang dipilih. */
+function tandaiTombol(jenis, period) {
+  const tombol = $(`impx-${jenis.kunci}-tombol`);
+  if (!tombol) return;
+  const ada = Boolean(period) && jenis.status === 'ada';
+  ['bg-emerald-50', 'border-emerald-300', 'text-emerald-700', 'hover:bg-emerald-100']
+    .forEach((k) => tombol.classList.toggle(k, ada));
+  ['border-slate-200', 'text-slate-600', 'hover:bg-slate-50']
+    .forEach((k) => tombol.classList.toggle(k, !ada));
+  $(`impx-${jenis.kunci}-teks`).textContent =
+    ada ? `${jenis.label} sudah diunggah` : `Unggah ${jenis.label}`;
 }
 
 /* ==========================================================================
@@ -86,7 +114,9 @@ export async function unggahSumber(source, input) {
 
   const status = $('impx-status');
   const kotak = $('impx-hasil');
+  STATE.resultPeriod = period;
   status.classList.remove('hidden');
+  kotak.classList.remove('hidden');
   status.textContent = `Mengunggah ${LABEL_SUMBER[source]}… 0%`;
   kotak.innerHTML = '';
 
@@ -96,8 +126,11 @@ export async function unggahSumber(source, input) {
       file,
       period,
       onProgress: (rasio) => {
-        status.textContent =
-          `Mengunggah ${LABEL_SUMBER[source]}… ${Math.round(rasio * 100)}%`;
+        // 100% = berkas terkirim, BUKAN selesai: server masih memprosesnya.
+        status.textContent = rasio < 1
+          ? `Mengunggah ${LABEL_SUMBER[source]}… ${Math.round(rasio * 100)}%`
+          : `Berkas terkirim. Server sedang memproses ${LABEL_SUMBER[source]}, ` +
+            'bisa 1–2 menit. Jangan tutup halaman ini.';
       },
     });
 
@@ -125,9 +158,12 @@ export async function unggahSumber(source, input) {
       `</div>`;
 
     await refreshImportTab();
+    // Peringatan "sudah pernah diimpor" gunanya SEBELUM mengunggah. Muncul tepat sesudah
+    // unggahan berhasil, dia terbaca seperti ada yang tertimpa.
+    $('imp-warning').classList.add('hidden');
     window.reloadSummary();
   } catch (error) {
-    status.classList.add('hidden');
+    status.textContent = '';
     kotak.innerHTML = `<p class="text-xs text-red-600">${esc(error.message)}</p>`;
   }
 }
@@ -136,37 +172,11 @@ export async function unggahSumber(source, input) {
    browser — khususnya pembedaan "kosong" vs "tidak bisa diperiksa". */
 
 /**
- * Hapus satu jenis data satu bulan.
- *
- * Konfirmasinya MENGETIK ULANG periodenya, bukan sekadar "Ya/Batal" — disiplin yang
- * sama dengan hapus periode penuh, karena yang hilang juga sebulan penuh data satu
- * jenis dan tidak bisa dibatalkan. Servernya menuntut hal yang sama, jadi penjaga di
- * layar ini bukan satu-satunya.
+ * Hapus satu jenis data satu bulan. Dialognya sama dengan hapus periode penuh:
+ * konfirmasinya MENGETIK ULANG periodenya, dan servernya menuntut hal yang sama.
  */
-export async function hapusSumber(source, period) {
-  const nama = { ktp: 'Data KTP', servis: 'Data Servis' }[source] || source;
-  const ketik = window.prompt(
-    `Hapus ${nama} untuk ${monthLabel(period)}?\n\n` +
-    'Seluruh baris bulan itu akan hilang dan penggolongan dihitung ulang. ' +
-    'Tindakan ini tidak bisa dibatalkan.\n\n' +
-    `Ketik ${period} untuk melanjutkan:`);
-  if (ketik === null) return;                       // dibatalkan, bukan salah ketik
-  if (ketik.trim() !== period) {
-    toast(`Konfirmasi tidak cocok. ${nama} tidak dihapus.`, 'error');
-    return;
-  }
-
-  try {
-    const hasil = await deleteSumberPeriode(source, period);
-    const gagalHitung = hasil.fusi && hasil.fusi.gagal;
-    toast(`${nama} ${monthLabel(period)} dihapus (${formatNumber(hasil.deleted)} baris).` +
-      (gagalHitung ? ' Penggolongan GAGAL dihitung ulang.' : ''),
-    gagalHitung ? 'error' : 'ok');
-    await refreshImportTab();
-    window.reloadSummary();
-  } catch (error) {
-    toast(error.message, 'error');
-  }
+export function hapusSumber(source, period) {
+  askDeletePeriod(period, source);
 }
 
 /** Periode yang rinciannya sedang dibuka; cuma satu, supaya panel tetap ringkas. */
@@ -233,7 +243,7 @@ export async function refreshImportTab() {
           `<div class="text-[10px] text-slate-400 mt-1">Impor terakhir: ${
             esc(p.importedAt ? String(p.importedAt).slice(0, 10) : '—')}</div>` +
           `<div class="text-[11px] text-slate-500 mt-1">${esc(formatNumber(p.units))} unit · ` +
-          `${esc(formatNumber(p.villages))} kelurahan · ${esc(formatNumber(p.outlets))} pos</div>` +
+          `${esc(formatNumber(p.districts))} kecamatan · ${esc(formatNumber(p.outlets))} pos</div>` +
           `<div class="flex items-center gap-3 mt-2">` +
           `<button onclick="reimportPeriod('${esc(p.period)}')" class="text-[11px] font-bold text-slate-500 hover:text-slate-800">` +
           `<i class="ph ph-arrow-clockwise"></i> impor ulang</button>` +
@@ -331,17 +341,29 @@ export function reimportSumber(source, period) {
 
 /** Periode yang sedang ditanyakan. Berubah hanya lewat askDeletePeriod(). */
 let periodToDelete = null;
+let sourceToDelete = null;   // null = seluruh data bulan itu
 
-export function askDeletePeriod(period) {
+export function askDeletePeriod(period, source) {
   periodToDelete = period;
+  sourceToDelete = source || null;
   const p = STATE.saved.find((x) => x.period === period) || {};
 
   $('hp-judul').textContent = `Hapus ${monthLabel(period)}?`;
   // Akibatnya disebutkan dengan angka SEBELUM ditekan, bukan sesudah. "Hapus bulan ini"
   // tidak memberi tahu apa pun; "18.915 unit di 3.326 kelurahan" memberi tahu.
   $('hp-rincian').textContent =
-    `${formatNumber(p.units || 0)} unit · ${formatNumber(p.villages || 0)} kelurahan · ` +
+    `${formatNumber(p.units || 0)} unit · ${formatNumber(p.districts || 0)} kecamatan · ` +
     `${formatNumber(p.outlets || 0)} pos akan hilang dari seluruh dashboard.`;
+  let peringatan = 'Penjualan, daftar nama yang belum cocok, dan data konsumen bulan ini dihapus dari database.';
+  if (sourceToDelete) {
+    const jenis = statusUnggah(p).find((j) => j.kunci === sourceToDelete);
+    $('hp-judul').textContent = `Hapus ${LABEL_SUMBER[sourceToDelete]} ${monthLabel(period)}?`;
+    $('hp-rincian').textContent = `${formatNumber(jenis.jumlah || 0)} baris akan dihapus.`;
+    peringatan = sourceToDelete === 'ktp'
+      ? 'Data konsumen DAN angka penjualan bulan ini dihapus. Data Servis tidak tersentuh.'
+      : 'Data Servis bulan ini dihapus dan penggolongan dihitung ulang. Data KTP tidak tersentuh.';
+  }
+  $('hp-peringatan').textContent = peringatan;
   $('hp-target').textContent = period;
   $('hp-ketik').value = '';
   $('hp-pesan').textContent = '';
@@ -353,6 +375,7 @@ export function askDeletePeriod(period) {
 export function closeDeletePeriod() {
   $('modal-hapus-periode').classList.add('hidden');
   periodToDelete = null;
+  sourceToDelete = null;
 }
 
 /** Tombol hapus baru hidup kalau yang diketik sama persis. */
@@ -367,6 +390,19 @@ export async function confirmDeletePeriod() {
   tombol.disabled = true;
   tombol.textContent = 'Menghapus...';
   try {
+    if (sourceToDelete) {
+      const nama = LABEL_SUMBER[sourceToDelete];
+      const bulan = periodToDelete;
+      const hasil = await deleteSumberPeriode(sourceToDelete, bulan);
+      const gagalHitung = hasil.fusi && hasil.fusi.gagal;
+      closeDeletePeriod();
+      toast(`${nama} ${monthLabel(bulan)} dihapus (${formatNumber(hasil.deleted)} baris).` +
+        (gagalHitung ? ' Penggolongan GAGAL dihitung ulang.' : ''),
+      gagalHitung ? 'error' : 'ok');
+      await window.reloadSummary();
+      await refreshImportTab();
+      return;
+    }
     const hasil = await deletePeriod(periodToDelete);
     closeDeletePeriod();
     toast(`${monthLabel(hasil.period)} dihapus — ${formatNumber(hasil.units)} unit` +

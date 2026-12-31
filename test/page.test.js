@@ -1447,3 +1447,9 @@ function test() {
 }
 
 test();
+
+// Halaman Import: server mengirim `districts`, bukan `villages` (satuan = kecamatan).
+// Membaca field lama tidak error, cuma tampil "0 kelurahan".
+require('assert').ok(!/\.villages\b/.test(require('fs').readFileSync(
+  require('path').join(__dirname, '..', 'frontend', 'js', 'import.js'), 'utf8')),
+  'import.js masih membaca .villages, yang tidak lagi dikirim server');

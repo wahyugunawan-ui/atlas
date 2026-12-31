@@ -104,3 +104,11 @@ export function ringkasChecklist(daftar) {
   const pokok = `${ada} dari ${isi.length - takTahu} jenis data tersimpan`;
   return takTahu ? `${pokok} · ${takTahu} tidak bisa diperiksa` : pokok;
 }
+
+/**
+ * Keadaan tiap tombol unggah untuk satu bulan. `baris` = undefined berarti bulan itu
+ * belum punya data apa pun — itu "kosong", BUKAN "tak diketahui".
+ */
+export function statusUnggah(baris) {
+  return checklistPeriode(baris || { ktpRows: 0, servisRows: 0 });
+}

@@ -1064,8 +1064,8 @@
         <input id="impx-servis-input" type="file" accept=".xlsx,.xlsm,.csv,.txt" class="hidden" onchange="unggahSumber('servis', this)">
 
         <div class="flex flex-wrap gap-2">
-          <button onclick="pilihSumber('ktp')" class="px-4 py-2 rounded-xl border border-slate-200 text-sm font-semibold text-slate-600 hover:bg-slate-50"><i class="ph ph-identification-card mr-1"></i>Unggah Data KTP</button>
-          <button onclick="pilihSumber('servis')" class="px-4 py-2 rounded-xl border border-slate-200 text-sm font-semibold text-slate-600 hover:bg-slate-50"><i class="ph ph-wrench mr-1"></i>Unggah Data Servis</button>
+          <button id="impx-ktp-tombol" onclick="pilihSumber('ktp')" class="px-4 py-2 rounded-xl border border-slate-200 text-sm font-semibold text-slate-600 hover:bg-slate-50"><i class="ph ph-identification-card mr-1"></i><span id="impx-ktp-teks">Unggah Data KTP</span></button>
+          <button id="impx-servis-tombol" onclick="pilihSumber('servis')" class="px-4 py-2 rounded-xl border border-slate-200 text-sm font-semibold text-slate-600 hover:bg-slate-50"><i class="ph ph-wrench mr-1"></i><span id="impx-servis-teks">Unggah Data Servis</span></button>
         </div>
 
         <!-- Pemberitahuan PII. Dulu menempel di tahap 2 wizard penjualan; ikut pindah
@@ -1498,7 +1498,7 @@
     <p id="hp-rincian" class="text-xs text-slate-500 mt-1 mb-4"></p>
 
     <div class="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-[11px] text-red-900 leading-snug mb-3">
-      <b>Tidak bisa dibatalkan.</b> Penjualan, daftar nama yang belum cocok, dan data konsumen bulan ini dihapus dari database.
+      <b>Tidak bisa dibatalkan.</b> <span id="hp-peringatan"></span>
     </div>
     <div class="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-[11px] text-slate-600 leading-snug mb-4">
       <b>Berkas Excel aslinya tidak ikut dihapus.</b> Kalau ternyata salah hapus, impor ulang berkas yang sama mengembalikan keadaannya persis seperti semula.

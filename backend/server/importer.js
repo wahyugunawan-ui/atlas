@@ -17,7 +17,6 @@ const { parseCsv, stripBom } = require('../core/csv');
 const { COLUMN, aggregate } = require('../core/aggregate');
 const { regionKey } = require('../core/region');
 const { resolveGroups } = require('../core/grouping');
-const { cellText } = require('../core/excel-coords');
 const store = require('./db');
 const importLock = require('./import-lock');
 
@@ -45,48 +44,37 @@ const BATCH = 500;
 
 const isRunning = importLock.isRunning;
 
-/** Baca .xlsx jadi array of array. Sheet pertama, apa adanya. */
+/**
+ * Baca .xlsx jadi array of array. Sheet PERTAMA (urutan tab), apa adanya.
+ *
+ * Memakai SheetJS mode `dense`, yang MELEWATI sel kosong berformat. ExcelJS memuat
+ * semuanya: satu berkas master 21 MB dengan 6,3 juta sel kosong memakan ±3 GB, di
+ * sini ±0,3 GB. Lihat docs/DECISIONS.md.
+ *
+ * Sel formula dibaca hasilnya. Sel gabungan (merge) isinya cuma di sel pertama.
+ */
 async function readXlsx(file) {
-  const ExcelJS = require('exceljs');
-  const workbook = new ExcelJS.Workbook();
-  await workbook.xlsx.readFile(file);
+  const XLSX = require('xlsx');
+  const workbook = XLSX.read(fs.readFileSync(file), {
+    dense: true, sheets: 0, cellDates: true, UTC: true,
+    cellFormula: false, cellHTML: false, cellText: false,
+  });
 
-  const sheet = workbook.worksheets[0];
+  const sheet = workbook.Sheets[workbook.SheetNames[0]];
   if (!sheet) throw new Error('Berkas Excel tidak punya sheet sama sekali.');
 
-  // JANGAN tulis `i <= sheet.columnCount` di dalam kondisi loop.
-  //
-  // `columnCount` itu GETTER yang memindai ulang seluruh sheet tiap kali dibaca, bukan
-  // angka yang tersimpan. Ditulis di kondisi loop, dia dievaluasi sekali per kolom per
-  // baris — 19.081 x 14 = 267 ribu pemindaian penuh. Diukur pada berkas Astra
-  // sungguhan:
-  //
-  //     i <= sheet.columnCount   20.659 ms per 2.000 baris   (~197 detik sekali impor)
-  //     batas diangkat ke sini        2 ms per 2.000 baris   (~19 ms)
-  //
-  // Itu SELURUH lambatnya impor: membaca berkasnya sendiri cuma 1 detik. Gejalanya
-  // menyesatkan karena terlihat seperti "Excel-nya besar" — padahal berkas CSV dengan
-  // isi yang sama persis selesai dalam 0 detik lewat jalur yang lain.
-  const columnCount = sheet.columnCount;
-
   const rows = [];
-  sheet.eachRow({ includeEmpty: false }, (row) => {
-    // row.values berindeks 1; kolom kosong di tengah tetap jadi slot kosong, jadi
-    // indeks COLUMN tidak bergeser. Dipakai daripada getCell() bukan cuma karena lebih
-    // cepat: getCell() MEMBUAT sel yang belum ada, jadi sekadar membaca berkas ikut
-    // menggemukkan struktur di memori.
-    const cells = row.values;
-    const values = [];
-    for (let i = 1; i <= columnCount; i++) {
-      const cell = cells[i];
-      // cellText() membuka DUA bentuk sel objek ExcelJS (formula {formula,result}
-      // dan rich-text {text,hyperlink}) — sebelum ini cuma rich-text yang dibuka,
-      // dan kolom hasil VLOOKUP (formula) tertulis "[object Object]" ke database
-      // secara diam-diam. Lihat docs/DECISIONS.md.
-      values.push(cell == null ? '' : String(cellText(cell)).trim());
-    }
+  let width = 0;
+  // Larik jarang: forEach cuma mengunjungi baris yang ada.
+  (sheet['!data'] || []).forEach((cells) => {
+    // Array.from mengisi lubang, supaya kolom kosong di tengah tidak menggeser indeks.
+    const values = Array.from(cells, (c) => (
+      !c || c.v == null || c.t === 'z' || c.t === 'e' ? '' : String(c.v).trim()));
+    if (!values.some((v) => v !== '')) return;
+    if (values.length > width) width = values.length;
     rows.push(values);
   });
+  rows.forEach((r) => { while (r.length < width) r.push(''); });
   return rows;
 }
 

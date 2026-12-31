@@ -4979,3 +4979,18 @@ kecamatan. Warna yang ditulis di dua tempat akan berbeda begitu salah satunya di
 
 **Batas.** Contoh warna di Opsi Peta ditulis langsung di `index.html`; `map-legend.test.js`
 menjaga nilainya sama dengan `MAP_COLORS`.
+
+## 2026-12-31 — Excel dibaca dengan SheetJS, bukan ExcelJS
+
+`readXlsx` di `backend/server/importer.js` memakai SheetJS (`xlsx`, sudah terpasang) mode
+`dense`. ExcelJS memuat semua sel termasuk yang kosong berformat: `Dealer & POS_.xlsx`
+(6,3 juta sel, ±1.500 bernilai) memakan ±3 GB; sekarang ±0,3 GB. Servis 186 ribu baris
+±1,1 GB menjadi ±0,6 GB. Pembaca bertahap ExcelJS dicoba dan ditolak: crash pada berkas
+tulisan ExcelJS sendiri. Dibandingkan sel demi sel dengan pembaca lama pada berkas asli:
+data sama; bedanya hanya judul sel gabungan (isinya kini cuma di sel pertama).
+Skrip di `scripts/` yang membaca Excel sendiri belum ikut diubah.
+
+## 2026-12-31 — Hapus Data KTP ikut menghapus penjualan bulan itu
+
+Angka penjualan diturunkan dari Data KTP, jadi `deleteSourcePeriod('ktp')` juga menghapus baris
+`sales` periode itu. Sebelumnya angkanya tertinggal di dashboard. Hapus Data Servis tidak berubah.

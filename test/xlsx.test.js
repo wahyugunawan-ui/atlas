@@ -26,6 +26,7 @@ const os = require('os');
 const path = require('path');
 
 const { readTable, checkHeader } = require('../backend/server/importer');
+const { toDate } = require('../backend/core/source-rows');
 
 const ROOT = path.join(__dirname, '..');
 
@@ -119,6 +120,26 @@ async function test() {
     assert.strictEqual(rows[3][0], 'CAHAYA BONANZA ABADI',
       'sel formula tidak dibuka ke .result — inilah asal "[object Object]" di ' +
       'kolom nama dealer/outlet waktu Excel sumbernya memakai VLOOKUP');
+
+    // Sheet pertama menurut TAB; tanggal tidak bergeser sehari karena zona waktu;
+    // baris kosong yang cuma berformat dilewati.
+    const ExcelJS = require('exceljs');
+    const wb = new ExcelJS.Workbook();
+    const kedua = wb.addWorksheet('Kedua');
+    const utama = wb.addWorksheet('Utama');
+    kedua.addRow(['salah sheet']);
+    kedua.orderNo = 1;
+    utama.orderNo = 0;
+    utama.addRow(['tgl']);
+    utama.addRow([new Date(Date.UTC(2026, 7, 15))]);
+    utama.getCell('A2').numFmt = 'dd/mm/yyyy';
+    utama.getCell('B9').font = { bold: true };
+    const file2 = path.join(dir, 'dua.xlsx');
+    await wb.xlsx.writeFile(file2);
+    const hasil = await readTable(file2);
+    assert.strictEqual(hasil[0][0], 'tgl', 'yang dibaca bukan sheet pertama di tab');
+    assert.strictEqual(hasil.length, 2, 'baris kosong berformat ikut terbaca');
+    assert.strictEqual(toDate(hasil[1][0]), '2026-08-15', 'tanggal bergeser: ' + hasil[1][0]);
 
     // Berkas tanpa sheet dan format asing ditolak dengan pesan yang menyebut sebabnya.
     await assert.rejects(() => readTable(path.join(dir, 'x.pdf')),

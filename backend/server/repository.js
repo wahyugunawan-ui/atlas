@@ -1171,6 +1171,13 @@ async function deleteSourcePeriod(source, period, ip) {
     throw new Error(`Periode ${period} tidak punya data ${source}.`);
   }
 
+  // Angka penjualan DITURUNKAN dari Data KTP, jadi ikut dibuang. Dua database, tidak
+  // bisa satu transaksi: penjualan DULU, supaya kalau langkah kedua gagal baris KTP
+  // masih ada dan penghapusannya bisa diulang.
+  if (source === 'ktp') {
+    await store.run(store.db(), 'DELETE FROM sales WHERE period = ?', [period]);
+  }
+
   const dihapus = (await store.run(db,
     `DELETE FROM ${tabel} WHERE period = ?`, [period])).rowCount || 0;
 

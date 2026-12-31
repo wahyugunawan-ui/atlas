@@ -13,6 +13,28 @@ Apa yang produk ini harus bisa ada di [PRD.md](PRD.md). Keputusan arsitektur di
 
 ---
 
+## 2026-12-31 — VPS Tencent Lighthouse (pengganti Hostinger)
+
+**Cara kerja mulai sekarang:** kembangkan dan uji di laptop dulu; VPS hanya diperbarui kalau
+diminta.
+
+Menghapus Data KTP sekarang ikut menghapus angka penjualan bulan itu (sudah di server).
+
+Hostinger tidak diperpanjang. Server baru: `ubuntu@43.156.101.192` (kunci
+`~/.ssh/astra_atlas`), Ubuntu 24.04, 2 core, RAM 2 GB + swap 4 GB, PostgreSQL 17, Node 24,
+Caddy, alamat `https://43-156-101-192.sslip.io`. Tata letak sama dengan di PINDAH.md.
+Database laptop (termasuk data konsumen) disalin; jumlah baris cocok. Servis Agustus
+diimpor di server ke periode 2026-08: 186.471 baris, 180.488 terpakai, 93 detik, puncak
+570 MB. Data itu TIDAK ada di database laptop.
+
+Halaman Import: tombol unggah hijau per jenis yang sudah ada, peringatan hanya menyebut jenis itu,
+ringkasan hasil disembunyikan saat ganti bulan, ada pesan sedang diproses, "0 kelurahan" jadi
+jumlah kecamatan. Sudah dipasang di server; belum dilihat di browser oleh pembuatnya.
+
+**Belum:**
+- Kode dipasang dari arsip kerja lokal, bukan `git clone`; `atlas-deploy` belum ada.
+- Impor KTP tanpa judul Kode Dealer masih mengosongkan penjualan bulan itu tanpa error.
+
 ## Aturan penamaan
 
 Nama berkas, fungsi, variabel, tabel, dan kolom: **bahasa Inggris**, gaya web

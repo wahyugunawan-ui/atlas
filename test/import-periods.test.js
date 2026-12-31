@@ -107,3 +107,14 @@ test('ringkasan waktu tidak ada satu pun yang bisa diperiksa', async () => {
   const hasil = checklistPeriode({ ktpRows: null, servisRows: null });
   assert.strictEqual(ringkasChecklist(hasil), 'Tidak bisa diperiksa.');
 });
+
+// Tombol unggah: bulan tanpa data = "kosong" (bukan "tak diketahui"), dan tiap jenis
+// dinilai sendiri-sendiri.
+import(require('url').pathToFileURL(
+  require('path').join(__dirname, '..', 'frontend', 'js', 'import-periods.js')).href)
+  .then(({ statusUnggah }) => {
+    const a = require('assert');
+    a.deepStrictEqual(statusUnggah(undefined).map((j) => j.status), ['kosong', 'kosong']);
+    a.deepStrictEqual(statusUnggah({ ktpRows: 5, servisRows: 0 }).map((j) => j.status),
+      ['ada', 'kosong']);
+  }).catch((e) => { console.error(e); process.exit(1); });
